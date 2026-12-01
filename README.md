@@ -2,7 +2,7 @@
 
 A small, read-only MCP server that lets an AI agent search Estonian job ads on cvkeskus.ee and score them against a profile.
 
-**Interactive demo (offline sandbox):** https://hmikita.github.io/job-radar-mcp/
+**Interactive demo (daily snapshot of live ads):** https://hmikita.github.io/job-radar-mcp/
 
 ## Tools
 | Tool | What it does |
@@ -54,6 +54,15 @@ On Windows the command is `C:\\path\\to\\job-radar-mcp\\.venv\\Scripts\\job-rada
 
 Example prompt: *"Rank IT jobs on job-radar for Python, C# and CI/CD, and show the top 5."*
 
+## Web demo data
+The demo reads `docs/jobs_snapshot.json`. `refresh_snapshot.py` builds it through `job_radar`, with the same allowlist and rate limit: up to 8 active AI, developer and IT ads from the `it` category, at most 2 per company, with lines containing e-mail addresses or phone numbers removed. On a network error, or with fewer than 3 usable ads, it exits non-zero and keeps the old file.
+
+`.github/workflows/refresh-demo.yml` runs it daily at 06:15 UTC (or by hand), commits a changed snapshot to `main` and requests a GitHub Pages build.
+```bash
+.venv/bin/python refresh_snapshot.py                 # live: rewrites docs/jobs_snapshot.json
+.venv/bin/python -m http.server -d docs 8000         # preview at http://localhost:8000/
+```
+
 ## Development
 ```bash
 .venv/bin/pytest -q                  # offline tests (saved real page + simulated HTTP)
@@ -62,4 +71,4 @@ Example prompt: *"Rank IT jobs on job-radar for Python, C# and CI/CD, and show t
 CI runs the offline tests on Python 3.12.
 
 ## License and disclaimer
-The code is MIT licensed, see [LICENSE](LICENSE). This project is not affiliated with cvkeskus.ee. The page saved under `tests/fixtures/` is third-party content kept for parser tests and is not covered by the MIT license. Check the site's terms of use before using this tool.
+The code is MIT licensed, see [LICENSE](LICENSE). This project is not affiliated with cvkeskus.ee. The page saved under `tests/fixtures/` (kept for parser tests) and the ad text in `docs/` (shown in the web demo) are third-party content and are not covered by the MIT license. Check the site's terms of use before using this tool.

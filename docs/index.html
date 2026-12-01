@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>job-radar-mcp — Turvaline MCP server AI-agentidele</title>
-  <meta name="description" content="Interaktiivne ET/EN demo: read-only MCP server Eesti IT-tööpakkumiste otsimiseks ja hindamiseks range SSRF-kaitse ja 86 automaattestiga.">
+  <meta name="description" content="Interaktiivne ET/EN demo: read-only MCP server Eesti IT-tööpakkumiste otsimiseks ja hindamiseks range SSRF-kaitse ja 111 automaattestiga.">
   <link rel="icon" href="data:,">
   <script>
     // Apply the saved theme before first paint. Storage can be unavailable (privacy mode), so guard it.
@@ -773,8 +773,8 @@
       word-break: break-word;
     }
 
-    /* Role breakdown: profile hint + sample URL */
-    .profile-hint, .sample-url {
+    /* Role breakdown: profile hint + ad links */
+    .profile-hint {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -795,17 +795,28 @@
 
     .profile-hint > span { flex: 1 1 220px; min-width: 0; }
 
-    .sample-url-text { flex: 1 1 220px; min-width: 0; }
+    .ad-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-    .sample-url-text .section-label { display: block; margin: 0 0 3px; }
-
-    .sample-url code {
-      display: block;
-      font-family: var(--font-mono);
-      font-size: 12px;
-      color: var(--text-2);
-      overflow-wrap: anywhere;
+    .data-status {
+      display: flex;
+      align-items: center;
+      gap: 6px 10px;
+      flex-wrap: wrap;
+      margin-top: 18px;
+      padding: 9px 14px;
+      border-radius: 11px;
+      border: 1px solid var(--accent-border);
+      background: var(--accent-bg);
+      font-size: 13px;
+      color: var(--text);
     }
+
+    .data-status.warn { border-color: var(--warn-border); background: var(--warn-bg); }
+    .data-status.warn .pulse { background: var(--warn); box-shadow: none; }
+    .data-status.danger { border-color: var(--danger-border); background: var(--danger-bg); }
+    .data-status.danger .pulse { background: var(--danger); box-shadow: none; }
+
+    .empty-note { padding: 18px 20px; color: var(--text-2); font-size: 14px; }
 
     .btn-small { padding: 6px 11px; font-size: 12.5px; }
 
@@ -1006,7 +1017,7 @@
       .url-row { flex-wrap: wrap; }
       .url-input { flex-basis: 100%; }
       .url-row .btn { width: 100%; }
-      .profile-hint .btn, .sample-url .btn { width: 100%; }
+      .profile-hint .btn, .ad-actions .btn { width: 100%; }
       .vector-btn { flex-direction: column; align-items: flex-start; gap: 7px; }
       .vector-url { flex: none; width: 100%; white-space: normal; overflow-wrap: anywhere; }
     }
@@ -1058,6 +1069,8 @@
   </header>
 
   <main class="wrap">
+    <div class="data-status" id="data-status" role="status"><span class="pulse" aria-hidden="true"></span> <span id="data-status-text">Laen kuulutusi…</span></div>
+
     <section class="hero">
       <div>
         <div class="eyebrow"><span class="pulse"></span> <span data-i18n="eyebrow">Avatud lähtekoodiga MCP server · Python 3.12+ · MIT</span></div>
@@ -1066,7 +1079,7 @@
       </div>
       <div class="metrics">
         <div class="metric">
-          <div class="metric-val">86 / 86</div>
+          <div class="metric-val">111 / 111</div>
           <div class="metric-lbl" data-i18n="mTests">Offline automaattesti</div>
         </div>
         <div class="metric">
@@ -1137,7 +1150,7 @@
       <div class="split">
         <div class="job-list" id="job-list"></div>
 
-        <aside class="card detail-card" aria-label="Rolli ülevaade" data-i18n-aria="ariaDetail">
+        <aside class="card detail-card hidden" id="detail-card" aria-label="Rolli ülevaade" data-i18n-aria="ariaDetail">
           <div class="detail-head">
             <div style="min-width:0;">
               <h2 class="detail-title" id="d-title"></h2>
@@ -1157,11 +1170,8 @@
               <button class="btn btn-small" id="d-hint-btn" type="button"></button>
             </div>
 
-            <div class="sample-url">
-              <div class="sample-url-text">
-                <span class="section-label" data-i18n="lblSampleUrl">Näidise URL (sünteetiline)</span>
-                <code id="d-url"></code>
-              </div>
+            <div class="ad-actions">
+              <a class="btn btn-small btn-primary" id="d-link" target="_blank" rel="noopener noreferrer" data-i18n="openAd">Ava kuulutus CV Keskuses ↗</a>
               <button class="btn btn-small btn-accent" id="d-url-test" type="button" data-i18n="testInGuard">Testi turvafiltris →</button>
             </div>
 
@@ -1237,8 +1247,8 @@
         </div>
         <div class="card pipe-card">
           <div class="pipe-step" data-i18n="a4Step">04 · TESTITUD</div>
-          <h3 data-i18n="a4Title">86 testi ja kiirusepiir</h3>
-          <p data-i18n="a4Desc">Lõimekindel 1 päring/sek piirang, 15-minutiline vahemälu, 2 MB mahupiir ja 86 offline testi, mis jooksevad GitHub Actionsis ~0,5 sekundiga.</p>
+          <h3 data-i18n="a4Title">111 testi ja kiirusepiir</h3>
+          <p data-i18n="a4Desc">Lõimekindel 1 päring/sek piirang, 15-minutiline vahemälu, 2 MB mahupiir ja 111 offline testi, mis jooksevad GitHub Actionsis ~0,5 sekundiga.</p>
         </div>
       </div>
 
@@ -1256,7 +1266,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
     </section>
 
     <footer class="footer">
-      <span data-i18n="footerLeft">Autor: Hendri Mikita · MIT litsents · Näidisandmed on sünteetilised · Ei ole seotud cvkeskus.ee-ga</span>
+      <span data-i18n="footerLeft">Autor: Hendri Mikita · MIT litsents · Kuulutused: cvkeskus.ee igapäevane hetktõmmis · Ei ole seotud cvkeskus.ee-ga</span>
       <a href="https://github.com/hmikita/job-radar-mcp" target="_blank" rel="noopener">github.com/hmikita/job-radar-mcp ↗</a>
     </footer>
   </main>
@@ -1273,13 +1283,25 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
     const I18N = {
       et: {
         docTitle: "job-radar-mcp — Turvaline MCP server AI-agentidele",
-        docDesc: "Interaktiivne ET/EN demo: read-only MCP server Eesti IT-tööpakkumiste otsimiseks ja hindamiseks range SSRF-kaitse ja 86 automaattestiga.",
+        docDesc: "Interaktiivne ET/EN demo: read-only MCP server Eesti IT-tööpakkumiste otsimiseks ja hindamiseks range SSRF-kaitse ja 111 automaattestiga.",
         ariaLang: "Keel",
         ariaKeyword: "Lisa märksõna",
         ariaDetail: "Rolli ülevaade",
         ariaRemove: "Eemalda",
         ariaTabs: "Demo vaated",
-        guardNoSample: "Aadress läbib filtri. Võrguühenduseta demos selle kuulutuse näidisandmeid pole.",
+        guardNoSample: "Aadress läbib filtri. Selle kuulutuse andmeid hetktõmmises pole (demo ise cvkeskus.ee-le päringuid ei tee).",
+        statusLoading: "Laen kuulutusi…",
+        statusUpdated: (time, source, count) => `Värskendatud: ${time} (Eesti aeg) · Allikas: ${source} · Kuulutusi: ${count}`,
+        statusStale: "Hetktõmmis on üle 48 tunni vana",
+        statusFile: "Kohalik varukoopia (file://), ei uuene",
+        statusError: "Kuulutuste hetktõmmist ei õnnestunud laadida.",
+        noJobs: "Selle filtriga kuulutusi pole.",
+        openAd: "Ava kuulutus CV Keskuses ↗",
+        noSalary: "Palk märkimata",
+        posted: "Lisatud",
+        validThrough: "Kehtib kuni",
+        expired: "Aegunud",
+        guardVectorValid: "Lubatud kuulutus",
         a1Step: "01 · AINULT LUGEMINE",
         a2Step: "02 · LUBATUD LOEND",
         a3Step: "03 · DETERMINISTLIK",
@@ -1309,7 +1331,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
         kwPlaceholder: "Lisa märksõna + Enter (nt C#, .NET, AI, automat)...",
         remoteOnly: "Ainult kaugtöö võimalusega",
         remoteYes: "Kaugtöö võimalik",
-        remoteNo: "Kontoris",
+        remoteNo: "Kaugtööd pole mainitud",
         noHits: "Kattuvaid märksõnu pole",
         subOverview: "Rollivaade",
         subWire: "MCP JSON",
@@ -1317,7 +1339,6 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
         lblMisses: "Kuulutuses mainimata",
         lblBullets: "Punktid kuulutusest (job_details)",
         fullMatch: "100% kattuvus",
-        lblSampleUrl: "Näidise URL (sünteetiline)",
         testInGuard: "Testi turvafiltris →",
         hintText: (name, score) => `Proovi teist profiili: „${name}“ annab selle rolli skooriks ${score}%.`,
         hintBtn: "Vaheta profiili",
@@ -1351,21 +1372,33 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
         a2Desc: "Lubatud on ainult <code>https://www.cvkeskus.ee</code>. Oma <code>_AllowlistRedirectHandler</code> peatab suunamised võõrale domeenile enne ühenduse avamist.",
         a3Title: "Täpne koodipõhine skoor",
         a3Desc: "<code>C</code> ei kattu <code>C#</code>-ga, <code>.NET</code> ei kattu <code>ASP.NET</code>-ga ning pikemad tüved tunnevad ära ka eesti käänded (<code>automat</code> → <code>automatiseerimine</code>).",
-        a4Title: "86 testi ja kiirusepiir",
-        a4Desc: "Lõimekindel 1 päring/sek piirang, 15-minutiline vahemälu, 2 MB mahupiir ja 86 offline testi, mis jooksevad GitHub Actionsis ~0,5 sekundiga.",
+        a4Title: "111 testi ja kiirusepiir",
+        a4Desc: "Lõimekindel 1 päring/sek piirang, 15-minutiline vahemälu, 2 MB mahupiir ja 111 offline testi, mis jooksevad GitHub Actionsis ~0,5 sekundiga.",
         installTitle: "Käivita oma arvutis (Claude Code)",
         copyCmd: "Kopeeri käsud",
-        footerLeft: "Autor: Hendri Mikita · MIT litsents · Näidisandmed on sünteetilised · Ei ole seotud cvkeskus.ee-ga"
+        footerLeft: "Autor: Hendri Mikita · MIT litsents · Kuulutused: cvkeskus.ee igapäevane hetktõmmis · Ei ole seotud cvkeskus.ee-ga"
       },
       en: {
         docTitle: "job-radar-mcp — Safe MCP Server for AI Agents",
-        docDesc: "Interactive ET/EN demo: a read-only MCP server that searches and scores Estonian IT job ads, with a strict SSRF guard and 86 automated tests.",
+        docDesc: "Interactive ET/EN demo: a read-only MCP server that searches and scores Estonian IT job ads, with a strict SSRF guard and 111 automated tests.",
         ariaLang: "Language",
         ariaKeyword: "Add keyword",
         ariaDetail: "Role breakdown",
         ariaRemove: "Remove",
         ariaTabs: "Demo views",
-        guardNoSample: "The URL passes the guard. The offline demo has no sample data for this ad.",
+        guardNoSample: "The URL passes the guard. This ad is not in the snapshot (the demo itself sends no requests to cvkeskus.ee).",
+        statusLoading: "Loading ads…",
+        statusUpdated: (time, source, count) => `Updated: ${time} (Estonian time) · Source: ${source} · Ads: ${count}`,
+        statusStale: "The snapshot is more than 48 hours old",
+        statusFile: "Local backup copy (file://), not refreshed",
+        statusError: "Could not load the job snapshot.",
+        noJobs: "No ads match this filter.",
+        openAd: "Open the ad on CV Keskus ↗",
+        noSalary: "Salary not listed",
+        posted: "Posted",
+        validThrough: "Valid until",
+        expired: "Expired",
+        guardVectorValid: "Valid allowlisted ad",
         a1Step: "01 · READ-ONLY",
         a2Step: "02 · ALLOWLIST",
         a3Step: "03 · DETERMINISTIC",
@@ -1395,7 +1428,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
         kwPlaceholder: "Add keyword + Enter (try C#, .NET, AI, automat)...",
         remoteOnly: "Remote possible only",
         remoteYes: "Remote possible",
-        remoteNo: "On-site",
+        remoteNo: "Remote not mentioned",
         noHits: "No matched keywords",
         subOverview: "Role Breakdown",
         subWire: "MCP JSON",
@@ -1403,7 +1436,6 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
         lblMisses: "Not mentioned in ad",
         lblBullets: "Extracted ad bullets (job_details)",
         fullMatch: "100% profile match",
-        lblSampleUrl: "Sample URL (synthetic)",
         testInGuard: "Test in SSRF Guard →",
         hintText: (name, score) => `Try another profile: “${name}” scores this role ${score}%.`,
         hintBtn: "Switch profile",
@@ -1437,169 +1469,122 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
         a2Desc: "Only <code>https://www.cvkeskus.ee</code> is reachable. Custom <code>_AllowlistRedirectHandler</code> stops off-host redirects before opening a socket.",
         a3Title: "Deterministic Scoring",
         a3Desc: "<code>C</code> never matches <code>C#</code>, <code>.NET</code> never matches <code>ASP.NET</code>, and longer stems match Estonian inflections (<code>automat</code> → <code>automatiseerimine</code>).",
-        a4Title: "86 Tests & Rate Cap",
-        a4Desc: "Thread-safe 1 req/s rate limit, 15-minute cache, 2 MB response cap, and 86 offline pytest cases running in ~0.5s on GitHub Actions.",
+        a4Title: "111 Tests & Rate Cap",
+        a4Desc: "Thread-safe 1 req/s rate limit, 15-minute cache, 2 MB response cap, and 111 offline pytest cases running in ~0.5s on GitHub Actions.",
         installTitle: "Run Locally (Claude Code)",
         copyCmd: "Copy Commands",
-        footerLeft: "Built by Hendri Mikita · MIT License · Synthetic sample data · Not affiliated with cvkeskus.ee"
+        footerLeft: "Built by Hendri Mikita · MIT License · Ads: daily cvkeskus.ee snapshot · Not affiliated with cvkeskus.ee"
       }
     };
 
-    // Synthetic sample ads. Each one has an Estonian and an English text; both give the same preset scores.
-    const SNAPSHOT_JOBS = [
-      {
-        slug: "ai-agentide-arendaja-ja-toovood-tallinnas-nordic-insurtech-ou-1091001",
-        salary: "4 200 – 5 500 €",
-        remote_possible: true,
-        posted: "2026-11-24",
-        valid_through: "2026-12-18",
-        et: {
-          title: "AI-agentide arendaja & töövoogude arhitekt",
-          company: "Nordic InsurTech OÜ (Näidis)",
-          bullet_points: [
-            "Ehitad tootmisvalmis AI-agentide workflow lahendusi ja turvalisi read-only MCP servereid.",
-            "Lood API integratsioonid kindlustusplatvormi, CRM-i ja dokumentide automaatse töötluse vahele.",
-            "Tagad inimese kinnitusväravad, deterministliku hindamise ja CI/CD automaattestid.",
-            "Tehnoloogiad: Python, TypeScript, REST API, SQL, Docker; kodukontor ja hübriidtöö."
-          ]
+    // Used only when the page is opened from disk (file://), where browsers block fetch() of local files.
+    // A shortened copy of real ads; the published page always reads jobs_snapshot.json.
+    const FILE_FALLBACK = {
+      "updated_at": "2026-12-01T09:44:47Z",
+      "source": "cvkeskus.ee",
+      "jobs": [
+        {
+          "url": "https://www.cvkeskus.ee/ai-agentide-arendaja-ja-implementeerija-tallinnas-kindlustusest-kindlustusmaakler-ou-1066842",
+          "title": "AI-AGENTIDE ARENDAJA JA IMPLEMENTEERIJA",
+          "company": "KindlustusEst Kindlustusmaakler OÜ",
+          "posted": "2026-11-26",
+          "valid_through": "2026-12-14",
+          "employment_type": "FULL_TIME",
+          "salary": null,
+          "remote_possible": true,
+          "bullet_points": [
+            "Katsetad uut ja jälgid, mis mujal maailmas toimub, proovid uusi tööriistu esimeste seas , oled valmis eksperimenteerima ja testid kiiresti uusi ideid.",
+            "Leiad järgmised kohad, kus AI-st kõige rohkem kasu on . Keskendud tegevustele, kus AI aitab päriselt aega ja raha säästa ning käsitööd vähendada.",
+            "Mõtled välja strateegilised AI workflow lahendused alates sellest, mis andmeid ja süsteeme agent kasutab, kuni selleni, kus peab jääma human in the loop.",
+            "Viid AI agentic lahendused kasutusse , hoiad neid töös ja jälgid, kuidas agendid toimivad. Täiustad lahendusi koos inimestega, kes neid igapäevaselt kasutavad .",
+            "Sul on ette näidata päriselt kasutusele võetud AI-lahendusi. Oled ehitanud ja juurutanud toimivaid AI agentic lahendusi ja workflow protsesse. Praktikas, mitte teoorias.",
+            "Sul on tehniline taust ehk tunned API-sid, MCP-d ja erinevaid integratsioone ning oled kasutanud suuremaid LLM- lahendusi reaalsete äriprobleemide lahendamiseks.",
+            "Oled loomult early adopter , kes oma töös asjad lõpuni viib. Katsetad uusi lahendusi esimeste seas, oled valmis eksperimenteerima ja julged eeldusi kahtluse alla seada. Samas oskad heast ideest mõistliku ajaga toimiva lahenduse teha.",
+            "Oled meeskonnamängija ja töötad hea meelega koos arendajate ja juhtkonnaga. Suudad selgitada ka keerulisi tehnilisi teemasid."
+          ],
+          "slug": "ai-agentide-arendaja-ja-implementeerija-tallinnas-kindlustusest-kindlustusmaakler-ou-1066842"
         },
-        en: {
-          title: "AI Agent Developer & Workflow Architect",
-          company: "Nordic InsurTech OÜ (Sample)",
-          bullet_points: [
-            "Build production-ready AI agent workflow solutions and secure read-only MCP servers.",
-            "Create API integrations between the insurance platform, the CRM and hands-free document processing.",
-            "Ensure human approval gates, deterministic evaluation and CI/CD test suites.",
-            "Stack: Python, TypeScript, REST API, SQL, Docker; home office and hybrid work."
-          ]
-        }
-      },
-      {
-        slug: "ai-tehniline-juht-automatiseerimine-tallinnas-baltic-commerce-ou-1091002",
-        salary: "4 000 – 5 200 €",
-        remote_possible: true,
-        posted: "2026-11-22",
-        valid_through: "2026-12-16",
-        et: {
-          title: "AI tehniline juht / tarkvara- ja süsteemiarhitekt",
-          company: "Baltic Commerce OÜ (Näidis)",
-          bullet_points: [
-            "Juhid suure iseseisvusega e-kaubanduse ja logistika protsesside automatiseerimise projekte.",
-            "Vastutad süsteemide arhitektuuri, AI-tööriistade juurutuse ja turvaliste API-liidestuste eest.",
-            "Praktiline töö: Python, Node.js, SQL ja äriliini kitsaskohtade kiire lahendamine; kaugtöö võimalus."
-          ]
+        {
+          "url": "https://www.cvkeskus.ee/senior-mlai-platform-engineer-tallinnas-bolt-technology-ou-1067035",
+          "title": "Senior ML/AI Platform Engineer",
+          "company": "Bolt Technology OÜ",
+          "posted": "2026-11-28",
+          "valid_through": "2026-12-28",
+          "employment_type": "FULL_TIME",
+          "salary": null,
+          "remote_possible": true,
+          "bullet_points": [
+            "Design, build and optimise components of the Core AI Platform across MLOps, data and GenAI layers.",
+            "Evolve the AI Gateway’s ecosystem: reliability, cost governance and value add",
+            "Tune and optimize life services and infrastructure to reach best cost/performance - Kubernetes, vLLM and AWS",
+            "Extend and scale our in-house Feature Store, which serves billions of data points in real time.",
+            "Support internal users and turn their problems into reusable, scalable solutions.",
+            "Raise the product and technical quality bar, and set direction for the platform.",
+            "You are a senior engineer with 5+ years in software engineering, including 2+ in ML, MLOps or AI infrastructure.",
+            "You are able to work independently on company-level, collaborating with stakeholders across organisation"
+          ],
+          "slug": "senior-mlai-platform-engineer-tallinnas-bolt-technology-ou-1067035"
         },
-        en: {
-          title: "AI Tech Lead / Software & Systems Architect",
-          company: "Baltic Commerce OÜ (Sample)",
-          bullet_points: [
-            "Lead e-commerce and logistics process automation projects with a high degree of autonomy.",
-            "Own systems architecture, AI tool rollout and secure API connections.",
-            "Hands-on work: Python, Node.js, SQL and fast fixes for business-line bottlenecks; remote work possible."
-          ]
+        {
+          "url": "https://www.cvkeskus.ee/devops-insener-tallinnas-eesti-rahvusringhaaling-1066851",
+          "title": "DevOps-insener",
+          "company": "Eesti Rahvusringhääling",
+          "posted": "2026-11-26",
+          "valid_through": "2026-12-18",
+          "employment_type": "FULL_TIME",
+          "salary": null,
+          "remote_possible": false,
+          "bullet_points": [
+            "arendus- ja tootmiskeskkondade loomine, haldamine ja täiustamine;",
+            "Kubernetes-keskkondade haldamine ja arendamine nii ERR-i on-premises keskkonnas kui ka pilves;",
+            "konteineriseeritud rakenduste juurutamine ja käitamine;",
+            "CI/CD-protsesside arendamine ja automatiseerimine;",
+            "AWS-is töötavate teenuste haldamine ja arendamine;",
+            "teenuste monitooringu, logimise, häireteavituste ja töökindluse arendamine;",
+            "arenduses ja tootmises tekkivate infrastruktuuriprobleemide lahendamine;",
+            "intsidentide analüüs ja nende juurpõhjuste kõrvaldamine;"
+          ],
+          "slug": "devops-insener-tallinnas-eesti-rahvusringhaaling-1066851"
         }
-      },
-      {
-        slug: "senior-backend-engineer-csharp-dotnet-tallinnas-finbridge-as-1091003",
-        salary: "4 500 – 5 800 €",
-        remote_possible: true,
-        posted: "2026-11-20",
-        valid_through: "2026-12-14",
-        et: {
-          title: "Vanem-taustasüsteemide insener (C# / .NET)",
-          company: "FinBridge AS (Näidis)",
-          bullet_points: [
-            "Ehitad suure läbilaskega arveldusteenuseid: C#, .NET 9, PostgreSQL ja Kafka.",
-            "Vastutad CI/CD torude, jälgitavuse ja API-lepingute versioonihalduse eest 12 mikroteenuses.",
-            "Kogemus: Docker, SQL ja automatiseeritud integratsioonitestid; paindlik kaugtöö."
-          ]
-        },
-        en: {
-          title: "Senior Backend Systems Engineer (C# / .NET)",
-          company: "FinBridge AS (Sample)",
-          bullet_points: [
-            "Build high-throughput settlement services in C# and .NET 9 with PostgreSQL and Kafka.",
-            "Own CI/CD pipelines, observability, and API contract versioning across 12 microservices.",
-            "Experience with Docker, SQL, and automated integration tests; flexible remote work."
-          ]
-        }
-      },
-      {
-        slug: "cloud-platform-devops-lead-tallinnas-estcloud-systems-ou-1091004",
-        salary: "4 300 – 5 400 €",
-        remote_possible: true,
-        posted: "2026-11-19",
-        valid_through: "2026-12-12",
-        et: {
-          title: "Pilveplatvormi ja DevOpsi juht",
-          company: "EstCloud Systems OÜ (Näidis)",
-          bullet_points: [
-            "Vastutad Kubernetese, Terraformi ja nullusalduse CI/CD tarnetorude eest AWS-is ja Cloudflare'is.",
-            "Automatiseerid Pythoniga turvanõuete kontrolli, saladuste skaneerimise ja intsidentide tegevusjuhised.",
-            "Tugev Linuxi võrkude, Dockeri ja API-lüüside kogemus; täielik kaugtöö EL-i piires."
-          ]
-        },
-        en: {
-          title: "Cloud Platform & DevOps Lead",
-          company: "EstCloud Systems OÜ (Sample)",
-          bullet_points: [
-            "Own Kubernetes, Terraform, and zero-trust CI/CD deployment pipelines on AWS and Cloudflare.",
-            "Automate security compliance checks, secret scanning, and incident runbooks with Python.",
-            "Strong Linux networking, Docker, and API gateway experience; fully remote in EU."
-          ]
-        }
-      },
-      {
-        slug: "data-mlops-engineer-tallinnas-riigi-andmeplatvorm-1091005",
-        salary: "3 800 – 4 600 €",
-        remote_possible: false,
-        posted: "2026-11-17",
-        valid_through: "2026-12-10",
-        et: {
-          title: "Vanem-andme- ja MLOps-insener",
-          company: "Riigi Andmeplatvorm (Näidis)",
-          bullet_points: [
-            "Hooldad deterministlikke ETL-torusid, SQL andmevakkasid ja Python hindamisraamistikke.",
-            "Rakendad avaliku sektori API-dele lõimitud andmekaitset: andmete anonüümimist ja auditilogimist.",
-            "Kohapealne koostöö Tallinnas kaasaegses Linuxi arenduskeskkonnas."
-          ]
-        },
-        en: {
-          title: "Senior Data & MLOps Engineer",
-          company: "National Data Platform (Sample)",
-          bullet_points: [
-            "Maintain deterministic ETL pipelines, SQL data marts, and Python evaluation harnesses.",
-            "Implement privacy-by-design data anonymization and audit logging for public-sector API services.",
-            "On-site collaboration in Tallinn with modern Linux engineering environment."
-          ]
-        }
-      }
-    ];
+      ]
+    };
 
     // Same fields as the Job TypedDict returned by job_details.
-    function localizeJob(job, language) {
-      const text = job[language];
-      return {
-        url: `${BASE}/${job.slug}`,
-        title: text.title,
-        company: text.company,
-        posted: job.posted,
-        valid_through: job.valid_through,
-        employment_type: "FULL_TIME",
-        salary: job.salary,
-        remote_possible: job.remote_possible,
-        bullet_points: text.bullet_points
-      };
+    const JOB_FIELDS = ["url", "title", "company", "posted", "valid_through", "employment_type", "salary", "remote_possible", "bullet_points"];
+
+    function toolResult(job) {
+      return Object.fromEntries(JOB_FIELDS.map((f) => [f, job[f]]));
     }
 
-    // Preset keywords whose stem differs between the Estonian and English ad texts.
-    const KEYWORD_PAIRS = [{ et: "arhitekt", en: "architect" }];
+    // The snapshot is third-party text: keep only ads with a real cvkeskus.ee URL and force every field's type.
+    function readSnapshot(data) {
+      const text = (v) => (typeof v === "string" ? v : "");
+      const jobs = (Array.isArray(data?.jobs) ? data.jobs : [])
+        .filter((j) => j && typeof j.url === "string" && !j.url.includes("\n") && LISTING_URL.test(j.url) && text(j.title))
+        .map((j) => ({
+          url: j.url,
+          slug: j.url.slice(BASE.length + 1),
+          title: text(j.title),
+          company: text(j.company),
+          posted: text(j.posted),
+          valid_through: text(j.valid_through),
+          employment_type: j.employment_type ?? "",
+          salary: text(j.salary) || null,
+          remote_possible: j.remote_possible === true,
+          bullet_points: (Array.isArray(j.bullet_points) ? j.bullet_points : []).filter((b) => typeof b === "string")
+        }));
+      const updated = new Date(text(data?.updated_at));
+      if (!jobs.length || Number.isNaN(updated.getTime())) throw new Error("invalid snapshot");
+      return { jobs, updated };
+    }
 
-    function localizeKeywords(list, language) {
-      return list.map((k) => {
-        const pair = KEYWORD_PAIRS.find((p) => p.et === k || p.en === k);
-        return pair ? pair[language] : k;
-      }).filter((k, i, all) => all.indexOf(k) === i);
+    // Dates in the snapshot are Estonian calendar dates; sv-SE formats as YYYY-MM-DD HH:MM.
+    function tallinnTime(date) {
+      return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Tallinn", dateStyle: "short", timeStyle: "short" }).format(date);
+    }
+
+    function isExpired(job) {
+      return job.valid_through !== "" && job.valid_through < tallinnTime(new Date()).slice(0, 10);
     }
 
     const PRESETS = {
@@ -1610,13 +1595,12 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
 
     const PRESET_LABELS = { ai: "presetAi", ecom: "presetEcom", dotnet: "presetDotnet" };
 
-    // Suggest a preset only when the current profile scores this role weakly and another one scores it well.
-    function betterPreset(job, currentScore, language) {
-      if (currentScore >= 60) return null;
+    // Suggest a preset only when it scores this role clearly better than the current profile does.
+    function betterPreset(job, currentScore) {
       const best = Object.keys(PRESETS)
-        .map((key) => ({ key, score: scoreJob(job, localizeKeywords(PRESETS[key], language)).score }))
+        .map((key) => ({ key, score: scoreJob(job, PRESETS[key]).score }))
         .sort((a, b) => b.score - a.score)[0];
-      return best.score >= 60 ? best : null;
+      return best.score >= 50 && best.score - currentScore >= 25 ? best : null;
     }
 
     const GUARD_VECTORS = [
@@ -1625,9 +1609,14 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       { url: "https://www.cvkeskus.ee.evil.com/ai-arendaja-1066842", et: "Alamdomeeni pettus", en: "Subdomain spoof" },
       { url: "https://www.cvkeskus.ee@evil.com/ai-arendaja-1066842", et: "Userinfo möödahiil", en: "Userinfo bypass" },
       { url: "https://www.cvkeskus.ee/../etc/passwd-1066842", et: "Kaustatee läbimine", en: "Path traversal" },
-      { url: "https://www.cvkeskus.ee/ai-arendaja-1066842?redirect=https://evil.com", et: "Query suunamine", en: "Query redirect" },
-      { url: "https://www.cvkeskus.ee/ai-agentide-arendaja-ja-toovood-tallinnas-nordic-insurtech-ou-1091001", et: "Lubatud kuulutus", en: "Valid allowlisted ad" }
+      { url: "https://www.cvkeskus.ee/ai-arendaja-1066842?redirect=https://evil.com", et: "Query suunamine", en: "Query redirect" }
     ];
+
+    // The attack patterns, plus one real ad from the snapshot as the allowed sample.
+    function guardVectors() {
+      if (!JOBS.length) return GUARD_VECTORS;
+      return [...GUARD_VECTORS, { url: JOBS[0].url, et: I18N.et.guardVectorValid, en: I18N.en.guardVectorValid }];
+    }
 
     // Exact port of job_radar.py:_contains()
     function escapeRegex(s) {
@@ -1673,7 +1662,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       const allowed = LISTING_URL.test(url);
       const hasTraversal = url.includes("..");
       const hasQuery = url.includes("?");
-      const snapshot = SNAPSHOT_JOBS.find((j) => `${BASE}/${j.slug}` === url);
+      const snapshot = JOBS.find((j) => j.url === url);
 
       const steps = [
         { name: t.gStep1, ok: startsBase, detail: startsBase ? t.gStep1Ok : t.gStep1Fail },
@@ -1683,7 +1672,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
 
       const response = allowed
         ? (snapshot
-            ? { isError: false, structuredContent: localizeJob(snapshot, lang) }
+            ? { isError: false, structuredContent: toolResult(snapshot) }
             : { demo_note: t.guardNoSample })
         : {
             isError: true,
@@ -1706,8 +1695,11 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
     const isLang = (v) => v === "et" || v === "en";
     const urlLang = new URLSearchParams(window.location.search).get("lang");
     let lang = [urlLang, readStored("lang")].find(isLang) || "et";
-    let keywords = localizeKeywords(PRESETS.ai, lang);
-    let selectedSlug = SNAPSHOT_JOBS[0].slug;
+    let keywords = [...PRESETS.ai];
+    let JOBS = [];
+    let selectedSlug = null;
+    // state: "loading", "live", "file" (local backup copy) or "error"
+    let dataInfo = { state: "loading", updated: null };
     let lastWireText = "";
 
     const kwBox = document.getElementById("kw-box");
@@ -1771,18 +1763,36 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       document.title = t.docTitle;
       document.querySelector('meta[name="description"]').content = t.docDesc;
       document.querySelectorAll("[data-i18n-aria]").forEach((el) => el.setAttribute("aria-label", t[el.dataset.i18nAria]));
-      keywords = localizeKeywords(keywords, lang);
       document.querySelectorAll("[data-lang]").forEach((b) => b.classList.toggle("active", b.dataset.lang === lang));
       document.querySelectorAll("[data-i18n]").forEach((el) => {
         const key = el.dataset.i18n;
         if (t[key] !== undefined) el.innerHTML = t[key];
       });
       kwInput.placeholder = t.kwPlaceholder;
+      renderStatus();
       updateThemeButton();
       renderVectors();
       renderKeywords();
       renderRanker();
       renderGuard(document.getElementById("guard-url").value);
+    }
+
+    function renderStatus() {
+      const t = I18N[lang];
+      const el = document.getElementById("data-status");
+      let text = dataInfo.state === "error" ? t.statusError : t.statusLoading;
+      let tone = dataInfo.state === "error" ? "danger" : "";
+      if (dataInfo.updated) {
+        text = t.statusUpdated(tallinnTime(dataInfo.updated), "cvkeskus.ee", JOBS.length);
+        const note = dataInfo.state === "file" ? t.statusFile
+          : Date.now() - dataInfo.updated.getTime() > 48 * 3600 * 1000 ? t.statusStale : "";
+        if (note) {
+          text += ` · ${note}`;
+          tone = "warn";
+        }
+      }
+      el.className = "data-status" + (tone ? " " + tone : "");
+      document.getElementById("data-status-text").textContent = text;
     }
 
     function updateThemeButton() {
@@ -1809,11 +1819,8 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
     function renderRanker() {
       const t = I18N[lang];
       // Ties keep the listing order (stable sort), as in rank_jobs.
-      const ranked = SNAPSHOT_JOBS
-        .map((raw) => {
-          const job = { ...localizeJob(raw, lang), slug: raw.slug };
-          return { job, match: scoreJob(job, keywords) };
-        })
+      const ranked = JOBS
+        .map((job) => ({ job, match: scoreJob(job, keywords) }))
         .sort((a, b) => b.match.score - a.match.score);
       // "Remote only" filters the card list in this UI; rank_jobs has no such argument.
       const scored = ranked.filter((s) => !remoteOnly.checked || s.job.remote_possible);
@@ -1832,7 +1839,8 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
               <h3 class="job-title">${escapeHtml(job.title)}</h3>
               <div class="job-meta">
                 <span>${escapeHtml(job.company)}&nbsp;&middot;</span>
-                <span>${escapeHtml(job.salary)}</span>
+                <span>${escapeHtml(job.salary || t.noSalary)}</span>
+                ${isExpired(job) ? `<span class="badge danger">${t.expired}</span>` : ""}
                 <span class="badge ${job.remote_possible ? "remote" : "onsite"}">${job.remote_possible ? t.remoteYes : t.remoteNo}</span>
               </div>
               <div class="tag-row">
@@ -1860,14 +1868,26 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
         jobListEl.appendChild(card);
       });
 
+      if (!scored.length && dataInfo.state !== "loading") {
+        const empty = document.createElement("p");
+        empty.className = "card empty-note";
+        empty.textContent = dataInfo.state === "error" ? t.statusError : t.noJobs;
+        jobListEl.appendChild(empty);
+      }
+
       const active = scored.find((s) => s.job.slug === selectedSlug) || scored[0];
+      document.getElementById("detail-card").classList.toggle("hidden", !active);
       if (active) {
         const { job, match } = active;
         document.getElementById("d-title").textContent = job.title;
-        document.getElementById("d-meta").innerHTML = `<span>${escapeHtml(job.company)}&nbsp;&middot;</span><span>${escapeHtml(job.salary)}</span>`;
+        const dates = [
+          job.posted && `${t.posted}: ${job.posted}`,
+          job.valid_through && `${t.validThrough}: ${job.valid_through}`
+        ].filter(Boolean).join(" · ");
+        document.getElementById("d-meta").innerHTML = `<span>${escapeHtml(job.company)}&nbsp;&middot;</span><span>${escapeHtml(job.salary || t.noSalary)}</span><span style="flex-basis:100%">${escapeHtml(dates)}</span>`;
         document.getElementById("d-ring").innerHTML = ringSvg(match.score);
-        document.getElementById("d-url").textContent = job.url;
-        const better = betterPreset(job, match.score, lang);
+        document.getElementById("d-link").href = job.url;
+        const better = betterPreset(job, match.score);
         document.getElementById("d-hint").classList.toggle("hidden", !better);
         if (better) {
           document.getElementById("d-hint-text").textContent = t.hintText(t[PRESET_LABELS[better.key]], better.score);
@@ -1929,7 +1949,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
     function renderVectors() {
       const el = document.getElementById("vector-list");
       el.innerHTML = "";
-      GUARD_VECTORS.forEach((v) => {
+      guardVectors().forEach((v) => {
         const ok = LISTING_URL.test(v.url);
         const btn = document.createElement("button");
         btn.type = "button";
@@ -2008,7 +2028,8 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
     });
 
     document.getElementById("d-url-test").addEventListener("click", () => {
-      const url = document.getElementById("d-url").textContent;
+      const url = JOBS.find((j) => j.slug === selectedSlug)?.url;
+      if (!url) return;
       document.getElementById("guard-url").value = url;
       renderGuard(url);
       showTab("guard");
@@ -2036,7 +2057,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       btn.addEventListener("click", () => {
         document.querySelectorAll("[data-preset]").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
-        keywords = localizeKeywords(PRESETS[btn.dataset.preset], lang);
+        keywords = [...PRESETS[btn.dataset.preset]];
         renderKeywords();
         renderRanker();
       });
@@ -2060,7 +2081,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
     });
 
     document.getElementById("reset-btn").addEventListener("click", () => {
-      keywords = localizeKeywords(PRESETS.ai, lang);
+      keywords = [...PRESETS.ai];
       remoteOnly.checked = false;
       document.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("active", b.dataset.preset === "ai"));
       renderKeywords();
@@ -2088,8 +2109,29 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       setTimeout(() => { b.textContent = I18N[lang].copyCmd; }, 1200);
     });
 
+    async function loadJobs() {
+      try {
+        const res = await fetch("./jobs_snapshot.json", { cache: "no-cache" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const { jobs, updated } = readSnapshot(await res.json());
+        JOBS = jobs;
+        dataInfo = { state: "live", updated };
+      } catch (err) {
+        if (window.location.protocol === "file:") {
+          const { jobs, updated } = readSnapshot(FILE_FALLBACK);
+          JOBS = jobs;
+          dataInfo = { state: "file", updated };
+        } else {
+          console.error(err);
+          dataInfo = { state: "error", updated: null };
+        }
+      }
+      applyLang();
+    }
+
     // Boot
     applyLang();
+    loadJobs();
   </script>
 </body>
 </html>
