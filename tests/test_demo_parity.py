@@ -63,6 +63,9 @@ def test_js_and_python_scoring_and_allowlist_parity():
         ("ehitame reacti ja reactis komponente", "React"),
         ("highly scalable architecture", "Scala"),
         ("kogemus machine\nlearning\u00a0mudelitega", "machine learning"),
+        ("build apis and production llms", "API"),
+        ("build apis and production llms", "LLM"),
+        ("computer science (cs) degree", "C"),
     ]
     cases_urls = [
         "https://www.cvkeskus.ee/ai-arendaja-1066842",
@@ -100,9 +103,22 @@ def test_js_and_python_scoring_and_allowlist_parity():
           urls: input.urls.map((u) => core.isAllowlistedUrl(u) && core.LISTING_URL.test(u)),
           score: core.scoreJob(input.job, input.profile),
           prettyTitle: core.formatDisplayTitle(input.job.title),
-          splitSkills: core.splitSkillsInput('Python, SQL; Docker\\n- AWS\\npython'),
+          splitSkills: core.splitSkillsInput('Python, SQL; Docker\\n - AWS\\n * Go\\npython'),
           halfEven: [12.5, 13.5, 50.5, 62.5].map(core.roundHalfEven),
           sandboxWhitespace: core.scoreText('Kogemus machine\\nlearning ja deep\\u00a0learning mudelitega', ['machine learning', 'deep learning']),
+          enPresetAi: core.PRESETS_BY_LANG.en.ai,
+          translatedEn: core.displayJob({{
+            title: 'AI-arendaja',
+            title_en: 'AI Developer',
+            bullet_points: ['Ehitad AI-agente.'],
+            bullet_points_en: ['Build AI agents.'],
+          }}, 'en'),
+          translatedOrig: core.displayJob({{
+            title: 'AI-arendaja',
+            title_en: 'AI Developer',
+            bullet_points: ['Ehitad AI-agente.'],
+            bullet_points_en: ['Build AI agents.'],
+          }}, 'en', true),
         }};
         console.log(JSON.stringify(out));
         """
@@ -123,7 +139,13 @@ def test_js_and_python_scoring_and_allowlist_parity():
     py_score = job_radar._score(sample_job, profile)
     assert js["score"] == py_score
     assert js["prettyTitle"] == "AI-agentide arendaja ja implementeerija"
-    assert js["splitSkills"] == ["Python", "SQL", "Docker", "AWS"]
+    assert js["splitSkills"] == ["Python", "SQL", "Docker", "AWS", "Go"]
     assert js["halfEven"] == [round(12.5), round(13.5), round(50.5), round(62.5)]
     assert js["sandboxWhitespace"]["score"] == 100
     assert js["sandboxWhitespace"]["hits"] == ["machine learning", "deep learning"]
+    assert "architect" in js["enPresetAi"] and "automation" in js["enPresetAi"]
+    assert "arhitekt" not in js["enPresetAi"]
+    assert js["translatedEn"]["title"] == "AI Developer"
+    assert js["translatedEn"]["showingTranslated"] is True
+    assert js["translatedOrig"]["title"] == "AI-arendaja"
+    assert js["translatedOrig"]["showingTranslated"] is False

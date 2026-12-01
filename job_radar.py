@@ -284,8 +284,10 @@ def _contains(haystack: str, keyword: str) -> bool:
     pattern = rf"(?<!\w){escaped}"
     if re.search(r"[^\w\s-]", word):
         pattern += r"(?!\w)"
-    elif len(word) <= 3:
-        pattern += r"(?![\w#+])"  # "C" must not match "C#" or "C++"
+    elif len(word) <= 2:
+        pattern += r"(?![\w#+])"  # "C" must not match "C#"/"C++"/"CS"; "AI" must not match "aitab"
+    elif len(word) == 3:
+        pattern += r"s?(?![\w#+])"  # allow English plurals like "APIs", "LLMs", "apps", "devs"
     elif word in _EXACT_TECH:
         pattern += rf"{_ET_CASE_SUFFIX}(?!\w)"
     return re.search(pattern, haystack) is not None

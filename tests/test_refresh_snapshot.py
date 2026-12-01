@@ -231,3 +231,74 @@ def test_committed_snapshot_has_only_real_ad_links():
         assert job_radar.LISTING_URL.fullmatch(job["url"])
         assert job["url"] == f"{job_radar.BASE}/{job['slug']}"
         assert not any(refresh_snapshot.CONTACT.search(b) for b in job["bullet_points"])
+        if refresh_snapshot.needs_english_translation(job["title"], job["bullet_points"]):
+            assert isinstance(job.get("title_en"), str) and job["title_en"].strip()
+            assert isinstance(job.get("bullet_points_en"), list)
+            assert len(job["bullet_points_en"]) == len(job["bullet_points"])
+            assert not any(refresh_snapshot.CONTACT.search(b) for b in job["bullet_points_en"])
+
+
+@pytest.mark.parametrize(
+    ("title", "bullets", "expected"),
+    [
+        ("AI-AGENTIDE ARENDAJA", ["Ehitad Pythonis AI-agente ja API-sid."], True),
+        ("DevOps-insener", ["Kubernetes-keskkondade haldamine ja arendamine."], True),
+        ("Senior ML/AI Platform Engineer", ["Design, build and optimise Core AI Platform services."], False),
+        ("Staff Software Engineer, Fintech", ["Own the architecture of the fintech platform end to end."], False),
+    ],
+)
+def test_needs_english_translation_detects_estonian_vs_english(title, bullets, expected):
+    assert refresh_snapshot.needs_english_translation(title, bullets) is expected
+
+
+def test_translation_cache_reuses_unchanged_ads_and_translates_new_ones(tmp_path):
+    url1 = f"{job_radar.BASE}/ai-arendaja-1000001"
+    url2 = f"{job_radar.BASE}/devops-insener-1000002"
+    existing = {
+        "updated_at": "2026-12-01T00:00:00Z",
+        "source": "cvkeskus.ee",
+        "jobs": [
+            {
+                "url": url1,
+                "title": "AI-arendaja",
+                "bullet_points": ["Ehitad Pythonis AI-agente ja API-sid."],
+                "title_en": "AI Developer",
+                "bullet_points_en": ["Build AI agents and APIs in Python."],
+            }
+        ],
+    }
+    path = tmp_path / "jobs_snapshot.json"
+    path.write_text(json.dumps(existing), encoding="utf-8")
+    cache = refresh_snapshot.load_translation_cache(path)
+
+    calls = []
+
+    def fake_translator(lines):
+        calls.append(lines)
+        return ["DevOps Engineer", "Manage Kubernetes clusters and CI/CD pipelines."]
+
+    jobs = [
+        {"url": url1, "title": "AI-arendaja", "bullet_points": ["Ehitad Pythonis AI-agente ja API-sid."]},
+        {"url": url2, "title": "DevOps-insener", "bullet_points": ["Haldad Kubernetes klastreid ja CI/CD torusid."]},
+    ]
+    out = refresh_snapshot.attach_english_translations(jobs, cache=cache, translator=fake_translator)
+    assert len(calls) == 1
+    assert out[0]["title_en"] == "AI Developer"
+    assert out[1]["title_en"] == "DevOps Engineer"
+    assert out[1]["bullet_points_en"] == ["Manage Kubernetes clusters and CI/CD pipelines."]
+
+
+def test_translation_errors_and_pii_leaks_are_failsafe():
+    job = {"url": f"{job_radar.BASE}/ai-arendaja-1000001", "title": "AI-arendaja", "bullet_points": ["Ehitad Pythonis AI-agente ja API-sid."]}
+
+    def failing_translator(lines):
+        raise RuntimeError("api down")
+
+    out_err = refresh_snapshot.attach_english_translations([job], translator=failing_translator)
+    assert "title_en" not in out_err[0]
+
+    def leaky_translator(lines):
+        return ["AI Developer", "Send CV to recruiter@example.com today"]
+
+    out_pii = refresh_snapshot.attach_english_translations([job], translator=leaky_translator)
+    assert "title_en" not in out_pii[0]

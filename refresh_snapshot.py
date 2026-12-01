@@ -18,6 +18,7 @@ import re
 import sys
 import tempfile
 import urllib.error
+import urllib.request
 from zoneinfo import ZoneInfo
 
 import job_radar
@@ -52,10 +53,170 @@ CONTACT = re.compile(
     r"|(?<!\d)5\d[ -]\d{2}[ -]\d{2}[ -]\d{2}(?!\d)",
     flags=re.I,
 )
+_ET_DIACRITICS = re.compile(r"[õäöüÕÄÖÜ]")
+_ET_STOPWORDS = re.compile(
+    r"\b(?:ja|ning|või|kogemus|kogemust|töö|arendaja|arendamine|arendad|insener|spetsialist|ettevõtte|oskus|oskust"
+    r"|tundmine|tundmist|meeskonna|tiimiga|võimalus|võimalust|kasuks|oled|sul|sinu|töötad|lood|ehitad|haldad"
+    r"|haldamine|juurutamine|tarkvara|andmebaaside|süsteemide|keskkonnas|tööaeg|palk)\b",
+    flags=re.I,
+)
+TRANSLATION_MAX_BYTES = 512_000
 
 
 class RefreshError(RuntimeError):
     """The snapshot must not be replaced."""
+
+
+def needs_english_translation(title: str, bullets: list[str]) -> bool:
+    """Return True when an ad is written in Estonian rather than English."""
+    sample = f"{title} " + " ".join(bullets)
+    et_words = {m.group(0).casefold() for m in _ET_STOPWORDS.finditer(sample)}
+    if len(et_words) >= 2:
+        return True
+    return bool(_ET_DIACRITICS.search(sample) and et_words)
+
+
+def load_translation_cache(path: pathlib.Path) -> dict[str, dict]:
+    """Reuse existing EN translations for unchanged ads so daily runs make zero redundant API calls."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    cache: dict[str, dict] = {}
+    for job in data.get("jobs") or []:
+        if not isinstance(job, dict):
+            continue
+        url = job.get("url")
+        title = job.get("title")
+        bullets = job.get("bullet_points")
+        title_en = job.get("title_en")
+        bullets_en = job.get("bullet_points_en")
+        if (
+            isinstance(url, str)
+            and isinstance(title, str)
+            and isinstance(bullets, list)
+            and isinstance(title_en, str)
+            and title_en.strip()
+            and isinstance(bullets_en, list)
+            and len(bullets_en) == len(bullets)
+            and all(isinstance(b, str) and b.strip() for b in bullets_en)
+        ):
+            cache[url] = {
+                "title": title,
+                "bullet_points": bullets,
+                "title_en": title_en,
+                "bullet_points_en": bullets_en,
+            }
+    return cache
+
+
+def _translate_deepl(lines: list[str], api_key: str) -> list[str]:
+    endpoint = "https://api-free.deepl.com/v2/translate" if api_key.endswith(":fx") else "https://api.deepl.com/v2/translate"
+    body = json.dumps({"text": lines, "source_lang": "ET", "target_lang": "EN-GB"}).encode("utf-8")
+    req = urllib.request.Request(
+        endpoint,
+        data=body,
+        headers={
+            "Authorization": f"DeepL-Auth-Key {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": job_radar.USER_AGENT,
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=25) as resp:
+        raw = resp.read(TRANSLATION_MAX_BYTES + 1)
+    if len(raw) > TRANSLATION_MAX_BYTES:
+        raise ValueError("translation response too large")
+    data = json.loads(raw.decode("utf-8"))
+    items = data.get("translations")
+    if not isinstance(items, list) or len(items) != len(lines):
+        raise ValueError("unexpected DeepL translation count")
+    out = [str(item.get("text", "")).strip() for item in items]
+    if not all(out):
+        raise ValueError("blank DeepL translation entry")
+    return out
+
+
+def _translate_gemini(lines: list[str], api_key: str) -> list[str]:
+    endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+    prompt = (
+        "Translate this JSON array of Estonian IT job ad lines into natural, concise English. "
+        "Keep all technical names and acronyms unchanged (AI, MCP, API, SQL, ERP, Python, Java, C#, .NET, "
+        "Kubernetes, Docker, AWS, CI/CD, React, Node.js, TypeScript, Linux, Git, PostgreSQL). "
+        "Return ONLY a JSON array of strings with the exact same length and order.\n"
+        + json.dumps(lines, ensure_ascii=False)
+    )
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
+    }
+    req = urllib.request.Request(
+        endpoint,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "x-goog-api-key": api_key,
+            "Content-Type": "application/json",
+            "User-Agent": job_radar.USER_AGENT,
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=25) as resp:
+        raw = resp.read(TRANSLATION_MAX_BYTES + 1)
+    if len(raw) > TRANSLATION_MAX_BYTES:
+        raise ValueError("translation response too large")
+    data = json.loads(raw.decode("utf-8"))
+    text = data["candidates"][0]["content"]["parts"][0]["text"]
+    out = json.loads(text)
+    if not isinstance(out, list) or len(out) != len(lines) or not all(isinstance(x, str) and x.strip() for x in out):
+        raise ValueError("unexpected Gemini translation shape")
+    return [x.strip() for x in out]
+
+
+def _default_translator():
+    deepl_key = os.environ.get("DEEPL_API_KEY", "").strip()
+    if deepl_key:
+        return lambda lines: _translate_deepl(lines, deepl_key)
+    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if gemini_key:
+        return lambda lines: _translate_gemini(lines, gemini_key)
+    return None
+
+
+def attach_english_translations(
+    jobs: list[dict],
+    cache: dict[str, dict] | None = None,
+    translator=None,
+) -> list[dict]:
+    """Attach title_en + bullet_points_en to Estonian ads (reusing cache; fail-safe on API errors)."""
+    cache = cache or {}
+    translate_fn = translator if translator is not None else _default_translator()
+    enriched: list[dict] = []
+    for job in jobs:
+        entry = dict(job)
+        if not needs_english_translation(entry["title"], entry["bullet_points"]):
+            enriched.append(entry)
+            continue
+        cached = cache.get(entry["url"])
+        if cached and cached["title"] == entry["title"] and cached["bullet_points"] == entry["bullet_points"]:
+            entry["title_en"] = cached["title_en"]
+            entry["bullet_points_en"] = cached["bullet_points_en"]
+            enriched.append(entry)
+            continue
+        if translate_fn is not None:
+            try:
+                translated = translate_fn([entry["title"], *entry["bullet_points"]])
+                if (
+                    isinstance(translated, list)
+                    and len(translated) == len(entry["bullet_points"]) + 1
+                    and all(isinstance(x, str) and x.strip() for x in translated)
+                    and not any(CONTACT.search(b) for b in translated[1:])
+                ):
+                    entry["title_en"] = translated[0].strip()
+                    entry["bullet_points_en"] = [b.strip() for b in translated[1:]]
+            except Exception as exc:  # fail-safe: never abort snapshot refresh due to optional translation
+                print(f"translation skipped for {entry['url']}: {exc}", file=sys.stderr)
+        enriched.append(entry)
+    return enriched
 
 
 def relevance(slug: str) -> int:
@@ -125,7 +286,7 @@ def collect_jobs(today: dt.date) -> list[dict]:
     return jobs
 
 
-def build_snapshot(now: dt.datetime) -> dict:
+def build_snapshot(now: dt.datetime, cache_path: pathlib.Path | None = None) -> dict:
     today = now.astimezone(ZoneInfo("Europe/Tallinn")).date()  # ad end dates are Estonian calendar dates
     try:
         jobs = collect_jobs(today)
@@ -133,6 +294,8 @@ def build_snapshot(now: dt.datetime) -> dict:
         raise RefreshError(f"network error: {exc}") from exc
     if len(jobs) < MIN_JOBS:
         raise RefreshError(f"only {len(jobs)} usable ads, need at least {MIN_JOBS}")
+    cache = load_translation_cache(cache_path) if cache_path else {}
+    jobs = attach_english_translations(jobs, cache=cache)
     updated_at = now.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     return {"updated_at": updated_at, "source": SOURCE, "jobs": jobs}
 
@@ -152,7 +315,7 @@ def write_snapshot(snapshot: dict, path: pathlib.Path) -> None:
 
 def main(path: pathlib.Path = SNAPSHOT_PATH) -> int:
     try:
-        snapshot = build_snapshot(dt.datetime.now(dt.timezone.utc))
+        snapshot = build_snapshot(dt.datetime.now(dt.timezone.utc), cache_path=path)
     except RefreshError as exc:
         print(f"refresh failed, {path.name} left unchanged: {exc}", file=sys.stderr)
         return 1

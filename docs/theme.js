@@ -6,7 +6,5 @@
       return;
     }
   } catch (_) {}
-  if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
-    document.documentElement.dataset.theme = "light";
-  }
+  document.documentElement.dataset.theme = "light";
 })();

@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="et" data-theme="dark">
+<html lang="et" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none';">
-  <title>job-radar-mcp — Turvaline MCP server AI-agentidele</title>
-  <meta name="description" content="Avatud lähtekoodiga read-only MCP server Eesti IT-tööpakkumiste otsimiseks, deterministlikuks hindamiseks ja SSRF-kaitseks.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230f172a'/%3E%3Ccircle cx='12' cy='12' r='7' fill='none' stroke='%2334d399' stroke-width='2'/%3E%3Cpath d='M12 12l5-5' stroke='%2334d399' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='12' r='2' fill='%2334d399'/%3E%3C/svg%3E">
+  <title>job-radar-mcp — Eesti IT-tööpakkumiste nutikas sobivusradar</title>
+  <meta name="description" content="Avatud lähtekoodiga read-only MCP server Eesti IT-tööpakkumiste otsimiseks, täpseks sobivushindamiseks ja SSRF-kaitseks.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23059669'/%3E%3Ccircle cx='12' cy='12' r='7' fill='none' stroke='%23ffffff' stroke-width='2'/%3E%3Cpath d='M12 12l5-5' stroke='%23ffffff' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='12' r='2' fill='%23ffffff'/%3E%3C/svg%3E">
   <script src="./theme.js"></script>
   <link rel="stylesheet" href="./styles.css">
 </head>
@@ -18,7 +18,7 @@
           <span class="logo-mark" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 12 18 6"/><circle cx="12" cy="12" r="2.2"/></svg>
           </span>
-          <span class="logo-name">job-radar-mcp</span>
+          <span class="logo-name">Job Radar</span>
         </a>
         <div class="status-pill" id="data-status" role="status">
           <span class="status-dot" aria-hidden="true"></span>
@@ -28,12 +28,12 @@
 
       <div class="nav-right">
         <div class="lang-switch" role="group" aria-label="Keel" data-i18n-aria="ariaLang">
-          <button class="lang-btn active" data-lang="et" type="button">ET</button>
-          <button class="lang-btn" data-lang="en" type="button">EN</button>
+          <button class="lang-btn active" data-lang="et" aria-pressed="true" type="button">ET</button>
+          <button class="lang-btn" data-lang="en" aria-pressed="false" type="button">EN</button>
         </div>
-        <button class="btn" id="theme-toggle" type="button"></button>
-        <a class="btn btn-primary" href="https://github.com/hmikita/job-radar-mcp" target="_blank" rel="noopener noreferrer">
-          <span>GitHub<span class="gh-long" data-i18n="githubBtn"> repo</span></span> ↗
+        <button class="btn btn-sm" id="theme-toggle" type="button"></button>
+        <a class="btn btn-sm btn-primary" href="https://github.com/hmikita/job-radar-mcp" target="_blank" rel="noopener noreferrer">
+          <span>GitHub<span class="gh-long" data-i18n="githubBtn"> kood</span></span> ↗
         </a>
       </div>
     </div>
@@ -41,23 +41,18 @@
 
   <main class="wrap">
     <section class="hero">
-      <div>
-        <h1 data-i18n="heroTitle">Turvaline, ainult lugemiseks mõeldud tööradar AI-agentidele</h1>
-        <p data-i18n="heroSub">Avatud lähtekoodiga MCP server (Python 3.12+, MIT), mis lubab AI-agendil otsida Eesti IT-tööpakkumisi cvkeskus.ee-st, skoorida sobivust puhta reeglipõhise koodiga ja blokeerida SSRF-päringud enne ühenduse avamist.</p>
+      <div class="hero-copy">
+        <h1 data-i18n="heroTitle">Leia sobivaimad Eesti IT-tööpakkumised sekunditega</h1>
+        <p data-i18n="heroSub">Sisesta oma oskused ja võrdle neid kohe värskete cvkeskus.ee kuulutustega — või ühenda avatud lähtekoodiga MCP-server oma AI-agendiga.</p>
       </div>
-      <div class="metrics">
-        <div class="metric">
-          <div class="metric-val" id="metric-tests">143 / 143</div>
-          <div class="metric-lbl" data-i18n="mTests">Offline testi (CI)</div>
-        </div>
-        <div class="metric">
-          <div class="metric-val">1 req/s</div>
-          <div class="metric-lbl" data-i18n="mRate">Piirang + 15m vahemälu</div>
-        </div>
-        <div class="metric">
-          <div class="metric-val">0 LLM</div>
-          <div class="metric-lbl" data-i18n="mZero">Deterministlik kood</div>
-        </div>
+      <div class="trust-strip" aria-label="Kvaliteedinäitajad" data-i18n-aria="ariaTrust">
+        <span class="trust-item"><strong id="metric-tests">149 / 149</strong> <span data-i18n="mTests">automaattesti</span></span>
+        <span class="trust-dot" aria-hidden="true">·</span>
+        <span class="trust-item"><strong data-i18n="mZeroVal">0 LLM</strong> <span data-i18n="mZero">reeglipõhine skoor</span></span>
+        <span class="trust-dot" aria-hidden="true">·</span>
+        <span class="trust-item"><strong>1 req/s</strong> <span data-i18n="mRate">turvaline päringupiirang</span></span>
+        <span class="trust-dot" aria-hidden="true">·</span>
+        <span class="trust-item" data-i18n="mLicense">Avatud lähtekood (MIT)</span>
       </div>
     </section>
 
@@ -65,19 +60,19 @@
       <div class="segmented" role="tablist" aria-label="Vaated" data-i18n-aria="ariaTabs">
         <button class="seg-btn active" role="tab" aria-selected="true" data-tab="rank" type="button">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <span data-i18n="tabMatch">Elavad kuulutused</span>
+          <span data-i18n="tabMatch">Tööpakkumised</span>
         </button>
         <button class="seg-btn" role="tab" aria-selected="false" data-tab="custom" type="button">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-          <span data-i18n="tabCustom">Testi oma tekstiga</span>
+          <span data-i18n="tabCustom">Testi oma kuulutust</span>
         </button>
         <button class="seg-btn" role="tab" aria-selected="false" data-tab="guard" type="button">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          <span data-i18n="tabGuard">Turvakaitse (SSRF)</span>
+          <span data-i18n="tabGuard">Turvakaitse</span>
         </button>
         <button class="seg-btn" role="tab" aria-selected="false" data-tab="arch" type="button">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3"/><path d="M13 15h4"/></svg>
-          <span data-i18n="tabArch">Paigaldus &amp; MCP</span>
+          <span data-i18n="tabArch">AI-agendile (MCP)</span>
         </button>
       </div>
       <div class="mode-meta" id="mode-meta"></div>
@@ -88,16 +83,16 @@
       <div class="card filter-card">
         <div class="filter-top">
           <div class="presets">
-            <span class="presets-label" data-i18n="tryProfile">Profiil:</span>
-            <button class="preset-pill active" data-preset="ai" type="button" data-i18n="presetAi">AI &amp; agentid</button>
-            <button class="preset-pill" data-preset="backend" type="button" data-i18n="presetBackend">Backend &amp; pilv</button>
-            <button class="preset-pill" data-preset="devops" type="button" data-i18n="presetDevops">DevOps &amp; turve</button>
-            <button class="preset-pill" data-preset="fullstack" type="button" data-i18n="presetFullstack">Full-stack &amp; veeb</button>
+            <span class="presets-label" data-i18n="tryProfile">Vali roll:</span>
+            <button class="preset-pill active" data-preset="ai" aria-pressed="true" type="button" data-i18n="presetAi">AI &amp; agentid</button>
+            <button class="preset-pill" data-preset="backend" aria-pressed="false" type="button" data-i18n="presetBackend">Backend &amp; pilv</button>
+            <button class="preset-pill" data-preset="devops" aria-pressed="false" type="button" data-i18n="presetDevops">DevOps &amp; turve</button>
+            <button class="preset-pill" data-preset="fullstack" aria-pressed="false" type="button" data-i18n="presetFullstack">Full-stack &amp; veeb</button>
           </div>
           <div class="filter-actions">
-            <button class="btn btn-sm" id="share-btn" type="button" data-i18n="shareBtn">Kopeeri profiili link</button>
+            <button class="btn btn-sm" id="share-btn" type="button" data-i18n="shareBtn">Jaga profiili</button>
             <button class="btn btn-sm btn-ghost" id="clear-btn" type="button" data-i18n="clearBtn">Tühjenda</button>
-            <button class="btn btn-sm" id="reset-btn" type="button" data-i18n="resetBtn">Algseis</button>
+            <button class="btn btn-sm btn-ghost" id="reset-btn" type="button" data-i18n="resetBtn">Algseis</button>
           </div>
         </div>
 
@@ -122,8 +117,8 @@
         </div>
 
         <div class="filter-hint">
-          <span data-i18n="pasteHint">Vihje: kleebi komadega eraldatud oskused otse lahtrisse (nt <code>Python, SQL, Docker, AWS</code>) — sama skoorija töötab mõlemas vaates.</span>
-          <span id="match-count"></span>
+          <span data-i18n="pasteHint">Vihje: võid kleepida korraga terve oskuste nimekirja (nt Python, SQL, Docker, AWS).</span>
+          <span class="match-count" id="match-count"></span>
         </div>
       </div>
 
@@ -139,14 +134,19 @@
             <div id="d-ring"></div>
           </div>
 
+          <div class="translation-bar hidden" id="d-translation-bar">
+            <span id="d-translation-note">Translated from Estonian</span>
+            <button class="btn-link" id="d-translation-toggle" type="button">View original</button>
+          </div>
+
           <div class="detail-bar">
-            <div class="sub-tabs">
-              <button class="sub-tab active" data-sub="overview" type="button" data-i18n="subOverview">Rollivaade</button>
-              <button class="sub-tab" data-sub="wire" type="button" data-i18n="subWire">MCP JSON</button>
-            </div>
             <div class="ad-actions">
               <a class="btn btn-sm btn-primary" id="d-link" target="_blank" rel="noopener noreferrer" data-i18n="openAd">Ava kuulutus CV Keskuses ↗</a>
-              <button class="btn btn-sm btn-accent" id="d-url-test" type="button" data-i18n="testInGuard">Testi SSRF-filtris →</button>
+              <button class="btn btn-sm btn-ghost" id="d-url-test" type="button" data-i18n="testInGuard">Kontrolli linki →</button>
+            </div>
+            <div class="sub-tabs">
+              <button class="sub-tab active" data-sub="overview" type="button" data-i18n="subOverview">Ülevaade</button>
+              <button class="sub-tab" data-sub="wire" type="button" data-i18n="subWire">MCP JSON</button>
             </div>
           </div>
 
@@ -156,14 +156,15 @@
               <button class="btn btn-sm" id="d-hint-btn" type="button"></button>
             </div>
 
-            <div class="section-label first" data-i18n="lblHits">Kattuvad oskused</div>
+            <div class="section-label first" data-i18n="lblHits">Sobivad oskused</div>
             <div class="tag-row mt-0" id="d-hits"></div>
 
             <div class="section-label" data-i18n="lblMisses">Kuulutuses mainimata</div>
             <div class="tag-row mt-0" id="d-misses"></div>
 
-            <div class="section-label" data-i18n="lblBullets">Punktid kuulutusest (job_details)</div>
+            <div class="section-label" data-i18n="lblBullets">Peamised punktid</div>
             <ul class="bullets" id="d-bullets"></ul>
+            <button class="btn btn-sm btn-ghost bullets-more hidden" id="d-bullets-more" type="button"></button>
           </div>
 
           <div id="sub-wire" class="hidden">
@@ -185,10 +186,10 @@
             <h2 class="detail-title" data-i18n="customTitle">Testi oma kuulutuse või CV tekstiga</h2>
             <button class="btn btn-sm" id="custom-sample-btn" type="button" data-i18n="customSampleBtn">Laadi näide</button>
           </div>
-          <p class="card-sub" data-i18n="customDesc">Kleebi siia ükskõik milline töökuulutus (LinkedIn, CV.ee, CV Keskus) ja muuda oma märksõnu ülal või all. Skoor arvutatakse täpselt sama deterministliku loogikaga nagu Pythoni MCP serveris.</p>
+          <p class="card-sub" data-i18n="customDesc">Kleebi siia ükskõik milline töökuulutus (LinkedIn, CV.ee, CV Keskus) ja muuda oma oskusi. Skoor arvutatakse täpselt sama reeglipõhise loogikaga nagu Pythoni MCP serveris.</p>
 
           <label class="section-label first" for="custom-skills" data-i18n="customSkillsLbl">Sinu oskused (komaga eraldatud)</label>
-          <input class="url-input" id="custom-skills" type="text">
+          <input class="field-input" id="custom-skills" type="text">
 
           <label class="section-label" for="custom-text" data-i18n="customTextLbl">Kuulutuse tekst</label>
           <textarea class="custom-textarea" id="custom-text"></textarea>
@@ -202,13 +203,13 @@
         <div class="card pad-card">
           <div class="detail-head">
             <div class="detail-head-main">
-              <h3 class="detail-title" data-i18n="customResultTitle">Deterministlik sobivustulemus</h3>
+              <h3 class="detail-title" data-i18n="customResultTitle">Sobivustulemus</h3>
               <div class="job-meta" id="custom-meta"></div>
             </div>
             <div id="custom-ring"></div>
           </div>
 
-          <div class="section-label first" data-i18n="lblHits">Kattuvad oskused</div>
+          <div class="section-label first" data-i18n="lblHits">Sobivad oskused</div>
           <div class="tag-row mt-0" id="custom-hits"></div>
 
           <div class="section-label" data-i18n="lblMisses">Kuulutuses mainimata</div>
@@ -224,8 +225,8 @@
     <section id="view-guard" class="hidden">
       <div class="guard-layout">
         <div class="card pad-card">
-          <h2 class="detail-title" data-i18n="guardTitle">Testi domeenilukku ja SSRF-kaitset</h2>
-          <p class="card-sub" data-i18n="guardDesc">Iga AI-agendi saadetud URL parsitakse rangelt enne võrgupäringut: lubatud on ainult https://www.cvkeskus.ee, ilma portide, userinfo, reavahetuste ja kaustatee läbimiseta.</p>
+          <h2 class="detail-title" data-i18n="guardTitle">Domeenilukk ja SSRF-kaitse</h2>
+          <p class="card-sub" data-i18n="guardDesc">Iga AI-agendi saadetud URL kontrollitakse rangelt enne võrgupäringut: lubatud on ainult https://www.cvkeskus.ee, ilma portide, userinfo, reavahetuste ja kaustatee läbimiseta.</p>
 
           <form class="url-row" id="guard-form">
             <input class="url-input" id="guard-url" type="text" value="https://evil.example.com/x-1234567" aria-label="URL">
@@ -245,7 +246,7 @@
 
         <div class="card pad-card">
           <h3 class="card-h3" data-i18n="vectorsTitle">Ühe klõpsu ründetestid</h3>
-          <p class="card-sub" data-i18n="vectorsDesc">Samad ründemustrid on kaetud failis tests/test_job_radar.py (lisaks üks päris lubatud kuulutus):</p>
+          <p class="card-sub" data-i18n="vectorsDesc">Samad ründemustrid on automaattestitud failis tests/test_job_radar.py (lisaks üks päris lubatud kuulutus):</p>
           <div class="vector-list" id="vector-list"></div>
         </div>
       </div>
@@ -255,22 +256,22 @@
     <section id="view-arch" class="hidden">
       <div class="pipeline">
         <div class="card pipe-card">
-          <div class="pipe-step" data-i18n="a1Step">01 · READ-ONLY</div>
-          <h3 data-i18n="a1Title">Ainult lugemisõigus</h3>
+          <div class="pipe-step" data-i18n="a1Step">01 · Ainult lugemine</div>
+          <h3 data-i18n="a1Title">Turvaline read-only leping</h3>
           <p data-i18n="a1Desc">Kõik 4 MCP tööriista kannavad read_only_hint=True märget. Ainult GET-päringud — ei küpsiseid, sisselogimist ega isikuandmete saatmist.</p>
         </div>
         <div class="card pipe-card">
-          <div class="pipe-step" data-i18n="a2Step">02 · ALLOWLIST</div>
+          <div class="pipe-step" data-i18n="a2Step">02 · Domeenilukk</div>
           <h3 data-i18n="a2Title">Range SSRF-kaitse</h3>
-          <p data-i18n="a2Desc">urlsplit() kontrollib protokolli, täpset hosti, porte, userinfo'd ja kaustateed. _AllowlistRedirectHandler blokeerib võõrale hosti suunamise enne ühendust.</p>
+          <p data-i18n="a2Desc">urlsplit() kontrollib protokolli, täpset hosti, porte, userinfo'd ja kaustateed. Suunamised võõrale domeenile peatatakse enne ühenduse avamist.</p>
         </div>
         <div class="card pipe-card">
-          <div class="pipe-step" data-i18n="a3Step">03 · DETERMINISTLIK</div>
+          <div class="pipe-step" data-i18n="a3Step">03 · Reeglipõhine</div>
           <h3 data-i18n="a3Title">Täpne koodipõhine skoor</h3>
-          <p data-i18n="a3Desc">C ei kattu C#-ga, .NET ei kattu ASP.NET-ga ning pikemad tüved leiavad ka eesti käänded (automat → automatiseerimine). Sama kood töötab Pythonis ja JS-is.</p>
+          <p data-i18n="a3Desc">Java ei kattu JavaScriptiga, C ei kattu C#-ga, .NET ei kattu ASP.NET-ga ning eesti käänded (automat → automatiseerimine) töötavad nii Pythonis kui JS-is.</p>
         </div>
         <div class="card pipe-card">
-          <div class="pipe-step" data-i18n="a4Step">04 · CI &amp; SNAPSHOT</div>
+          <div class="pipe-step" data-i18n="a4Step">04 · Automaatika</div>
           <h3 data-i18n="a4Title">Testid ja igapäevane uuendus</h3>
           <p data-i18n="a4Desc">Lõimekindel 1 req/s piirang, 15m vahemälu, 2 MB limiit, offline pytest + JS/Python pariteeditestid ja igapäevane fail-safe GitHub Actions uuendus.</p>
         </div>
@@ -291,7 +292,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
 
         <div class="card pad-card">
           <div class="code-head">
-            <h3 class="card-h3" data-i18n="installDesktopTitle">Claude Desktop / Cursor MCP config</h3>
+            <h3 class="card-h3" data-i18n="installDesktopTitle">Claude Desktop / Cursor MCP seadistus</h3>
             <button class="btn btn-sm" id="copy-desktop" type="button" data-i18n="copyCmd">Kopeeri</button>
           </div>
           <pre class="code-block" id="desktop-code">{

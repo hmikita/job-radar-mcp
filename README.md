@@ -17,7 +17,7 @@ A read-only [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) ser
 `rank_jobs` fetches each uncached ad at most once per second. With `max_pages=2` that is up to ~50 ads (~1 minute); `max_pages` is capped at 4. Pass `keywords` to narrow the search early. Unreadable ads are reported in `skipped`.
 
 ### Deterministic matching & heuristics
-- **Exact technical tokens vs stems:** case-insensitive against title and bullets. Tokens with punctuation (`C#`, `.NET`, `Node.js`, `CI/CD`) and short keywords (`<= 3` chars like `AI`, `C`, `SQL`) require boundaries (`C` never matches `C#`/`C++`; `.NET` never matches `ASP.NET`). Longer words match as prefixes so Estonian inflections still hit (`automat` -> `automatiseerimine`).
+- **Exact technical tokens vs stems:** case-insensitive against title and bullets. Tokens with punctuation (`C#`, `.NET`, `Node.js`, `CI/CD`), short keywords (`<= 2` chars exact like `AI`, `C`; `3`-char keywords allow English plural `s` so `API` matches `APIs`), and collision-prone tech names (`Java`, `React`, `Scala`, `REST`, `Redis`, `Rust`, `Swift`) require word boundaries or Estonian case endings (`Java` never matches `JavaScript`, `C` never matches `C#`/`C++`/`CS`, `.NET` never matches `ASP.NET`). Longer words match as prefixes so Estonian inflections still hit (`automat` -> `automatiseerimine`).
 - **Remote detection:** `remote_possible` checks visible listing text (after stripping `<script>`, `<style>`, `<nav>`, `<footer>`, and the "other ads" block) for `kaugtöö`, `kodukontor`, or `remote`. It is a text heuristic — verify edge cases like *"kaugtöö ei ole võimalik"* in the original ad.
 
 ## Safety by design
@@ -64,7 +64,7 @@ Example prompt: *"Use job-radar to rank Estonian IT jobs matching Python, API, D
 
 ## Daily Demo Snapshot & Development
 
-`refresh_snapshot.py` refreshes `docs/jobs_snapshot.json` daily via `.github/workflows/refresh-demo.yml` using `job_radar.py`'s own allowlist and 1 req/s rate limiter. It strips recruiter emails/phones before writing, writes atomically, and leaves the previous snapshot intact if fewer than 3 valid ads are fetched.
+`refresh_snapshot.py` refreshes `docs/jobs_snapshot.json` daily via `.github/workflows/refresh-demo.yml` using `job_radar.py`'s own allowlist and 1 req/s rate limiter. It strips recruiter emails/phones (including obfuscated `(at)` and spaced/hyphenated local numbers), writes atomically, and leaves the previous snapshot intact if fewer than 3 valid ads are fetched. Existing English translations for unchanged Estonian ads are cached automatically; if `DEEPL_API_KEY` or `GEMINI_API_KEY` is configured as a repository secret, newly fetched Estonian ads are also translated to English (fail-safe if unset or unavailable).
 
 ```bash
 .venv/bin/pytest -q                  # offline Python + JS/Python parity + CSP tests

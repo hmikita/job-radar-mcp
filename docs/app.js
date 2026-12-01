@@ -5,13 +5,23 @@
   const BASE = `https://${HOST}`;
   const LISTING_URL = /^https:\/\/www\.cvkeskus\.ee\/[a-z0-9-]+-[0-9]{7}$/;
   const WORD = "\\p{L}\\p{N}_";
-  const TEST_COUNT = 143;
+  const TEST_COUNT = 149;
+  const CARD_MAX_TAGS = 4;
+  const BULLET_PREVIEW_COUNT = 6;
 
-  const PRESETS = {
-    ai: ["AI", "agent", "MCP", "API", "workflow", "automat", "Python", "arhitekt"],
-    backend: ["Python", "Java", "SQL", "API", "Kafka", "AWS", "Docker", "CI/CD"],
-    devops: ["Kubernetes", "Docker", "AWS", "Linux", "CI/CD", "Terraform", "security"],
-    fullstack: ["TypeScript", "React", "Node.js", "SQL", "API", "Git", "C#"],
+  const PRESETS_BY_LANG = {
+    et: {
+      ai: ["AI", "agent", "MCP", "API", "workflow", "automat", "Python", "arhitekt"],
+      backend: ["Python", "Java", "SQL", "API", "Kafka", "AWS", "Docker", "CI/CD"],
+      devops: ["Kubernetes", "Docker", "AWS", "Linux", "CI/CD", "Terraform", "security"],
+      fullstack: ["TypeScript", "React", "Node.js", "SQL", "API", "Git", "C#"],
+    },
+    en: {
+      ai: ["AI", "agent", "MCP", "API", "workflow", "automation", "Python", "architect"],
+      backend: ["Python", "Java", "SQL", "API", "Kafka", "AWS", "Docker", "CI/CD"],
+      devops: ["Kubernetes", "Docker", "AWS", "Linux", "CI/CD", "Terraform", "security"],
+      fullstack: ["TypeScript", "React", "Node.js", "SQL", "API", "Git", "C#"],
+    },
   };
 
   const PRESET_LABELS = {
@@ -65,7 +75,7 @@
     return normalizeKeywords(
       String(text || "")
         .split(/[\n,;•·]+/)
-        .map((s) => s.replace(/^[-*]\s*/, "").trim())
+        .map((s) => s.trim().replace(/^[-*]\s*/, "").trim())
     );
   }
 
@@ -79,8 +89,10 @@
     let pattern = `(?<![${WORD}])${escaped}`;
     if (new RegExp(`[^${WORD}\\s-]`, "u").test(word)) {
       pattern += `(?![${WORD}])`;
-    } else if ([...word].length <= 3) {
+    } else if ([...word].length <= 2) {
       pattern += `(?![${WORD}#+])`;
+    } else if ([...word].length === 3) {
+      pattern += `s?(?![${WORD}#+])`;
     } else if (EXACT_TECH.has(word)) {
       pattern += `${ET_CASE_SUFFIX}(?![${WORD}])`;
     }
@@ -110,6 +122,30 @@
     const combined = [job.title, ...(job.bullet_points || [])].join(" ");
     const { score, hits, misses } = scoreText(combined, profileKeywords);
     return { url: job.url, title: job.title, company: job.company, score, hits, misses };
+  }
+
+  function displayJob(job, currentLang, showOriginal = false) {
+    const hasEn = Boolean(
+      job &&
+      typeof job.title_en === "string" &&
+      job.title_en.trim() &&
+      Array.isArray(job.bullet_points_en) &&
+      job.bullet_points_en.length
+    );
+    if (currentLang === "en" && hasEn && !showOriginal) {
+      return {
+        ...job,
+        title: job.title_en,
+        bullet_points: job.bullet_points_en,
+        hasTranslation: true,
+        showingTranslated: true,
+      };
+    }
+    return {
+      ...job,
+      hasTranslation: currentLang === "en" && hasEn,
+      showingTranslated: false,
+    };
   }
 
   function isAllowlistedUrl(url) {
@@ -182,12 +218,14 @@
       HOST,
       LISTING_URL,
       TEST_COUNT,
+      PRESETS_BY_LANG,
       normalizeKeywords,
       splitSkillsInput,
       containsKeyword,
       roundHalfEven,
       scoreText,
       scoreJob,
+      displayJob,
       isAllowlistedUrl,
       formatDisplayTitle,
     };
@@ -197,38 +235,41 @@
 
   const I18N = {
     et: {
-      docTitle: "job-radar-mcp — Turvaline MCP server AI-agentidele",
-      docDesc: "Avatud lähtekoodiga read-only MCP server Eesti IT-tööpakkumiste otsimiseks, deterministlikuks hindamiseks ja SSRF-kaitseks.",
+      docTitle: "Job Radar — Eesti IT-tööpakkumiste nutikas sobivusradar",
+      docDesc: "Avatud lähtekoodiga read-only MCP server Eesti IT-tööpakkumiste otsimiseks, täpseks sobivushindamiseks ja SSRF-kaitseks.",
       ariaLang: "Keel",
       ariaKeyword: "Lisa oma oskus või kleebi nimekiri",
       ariaDetail: "Rolli ülevaade",
       ariaRemove: "Eemalda",
       ariaTabs: "Vaated",
       ariaSort: "Järjestus",
-      githubBtn: " repo",
+      ariaTrust: "Kvaliteedinäitajad",
+      githubBtn: " kood",
       themeLight: "Hele",
       themeDark: "Tume",
-      heroTitle: "Turvaline, ainult lugemiseks mõeldud tööradar AI-agentidele",
-      heroSub: "Avatud lähtekoodiga MCP server (Python 3.12+, MIT), mis lubab AI-agendil otsida Eesti IT-tööpakkumisi cvkeskus.ee-st, skoorida sobivust puhta reeglipõhise koodiga ja blokeerida SSRF-päringud enne ühenduse avamist.",
-      mTests: "Offline testi (CI)",
-      mRate: "Piirang + 15m vahemälu",
-      mZero: "Deterministlik kood",
-      tabMatch: "Elavad kuulutused",
-      tabCustom: "Testi oma tekstiga",
-      tabGuard: "Turvakaitse (SSRF)",
-      tabArch: "Paigaldus & MCP",
-      tryProfile: "Profiil:",
+      heroTitle: "Leia sobivaimad Eesti IT-tööpakkumised sekunditega",
+      heroSub: "Sisesta oma oskused ja võrdle neid kohe värskete cvkeskus.ee kuulutustega — või ühenda avatud lähtekoodiga MCP-server oma AI-agendiga.",
+      mTests: "automaattesti",
+      mZeroVal: "0 LLM",
+      mZero: "reeglipõhine skoor",
+      mRate: "turvaline päringupiirang",
+      mLicense: "Avatud lähtekood (MIT)",
+      tabMatch: "Tööpakkumised",
+      tabCustom: "Testi oma kuulutust",
+      tabGuard: "Turvakaitse",
+      tabArch: "AI-agendile (MCP)",
+      tryProfile: "Vali roll:",
       presetAi: "AI & agentid",
       presetBackend: "Backend & pilv",
       presetDevops: "DevOps & turve",
       presetFullstack: "Full-stack & veeb",
-      shareBtn: "Kopeeri profiili link",
+      shareBtn: "Jaga profiili",
       shareCopied: "Link kopeeritud",
       clearBtn: "Tühjenda",
       resetBtn: "Algseis",
       addKw: "+ Lisa",
-      kwPlaceholder: "Lisa oskus või kleebi...",
-      pasteHint: "Vihje: kleebi komadega eraldatud oskused otse lahtrisse (nt Python, SQL, Docker) — sama skoorija töötab mõlemas vaates.",
+      kwPlaceholder: "Lisa oskus või kleebi nimekiri...",
+      pasteHint: "Vihje: võid kleepida korraga terve oskuste nimekirja (nt Python, SQL, Docker, AWS).",
       remoteOnly: "Ainult kaugtöö",
       sortScore: "Sobivus %",
       sortPosted: "Uuemad ees",
@@ -239,26 +280,31 @@
       statusStale: "üle 48h vana",
       statusFile: "kohalik fail (file://)",
       statusError: "Hetktõmmist ei õnnestunud laadida",
-      modeLiveNote: (time) => `Igapäevane GitHub Actions hetktõmmis · uuendatud ${time} (Eesti aeg)`,
-      remoteYes: "Kaugtöö võimalik",
-      remoteNo: "Kaugtööd pole mainitud",
+      modeLiveNote: (time) => `Igapäevane värskendus · ${time} (Eesti aeg)`,
+      remoteYes: "Kaugtöö",
       noSalary: "Palk märkimata",
       posted: "Lisatud",
       validThrough: "Kehtib kuni",
       expired: "Aegunud",
       noHits: "Kattuvaid oskusi pole",
       noJobs: "Selle filtriga kuulutusi pole.",
-      subOverview: "Rollivaade",
+      subOverview: "Ülevaade",
       subWire: "MCP JSON",
       openAd: "Ava kuulutus CV Keskuses ↗",
-      testInGuard: "Testi SSRF-filtris →",
-      lblHits: "Kattuvad oskused",
+      testInGuard: "Kontrolli linki →",
+      lblHits: "Sobivad oskused",
       lblMisses: "Kuulutuses mainimata",
-      lblBullets: "Punktid kuulutusest (job_details)",
+      lblBullets: "Peamised punktid",
+      showAllBullets: (n) => `Näita kõiki ${n} punkti`,
+      showLessBullets: "Näita vähem",
+      translatedNote: "Tõlgitud eesti keelest",
+      showingOriginalNote: "Kuvatakse eestikeelne originaal",
+      viewOriginal: "Vaata originaali",
+      viewEnglish: "Kuva inglise keeles",
       fullMatch: "100% kattuvus",
       none: "Puudub",
-      hintText: (name, score) => `Teine profiil sobib paremini: „${name}“ annab selle rolli skooriks ${score}%.`,
-      hintBtn: "Vaheta profiili",
+      hintText: (name, score) => `Teine roll sobib paremini: „${name}“ annab sellele kuulutusele ${score}%.`,
+      hintBtn: "Vaheta rolli",
       copyJson: "Kopeeri JSON",
       copyCmd: "Kopeeri",
       copied: "Kopeeritud",
@@ -270,7 +316,7 @@
       customTextLbl: "Kuulutuse tekst",
       customTextPlaceholder: "Kleebi siia töökuulutuse kirjeldus või nõuded...",
       customPrivacy: "100% sinu brauseris · midagi ei saadeta serverisse",
-      customResultTitle: "Deterministlik sobivustulemus",
+      customResultTitle: "Sobivustulemus",
       customMeta: (hits, total) => `${hits} / ${total} oskust leitud tekstist`,
       customPreviewLbl: "Esile tõstetud tabamused",
       customPreviewEmpty: "Kleebi vasakule kuulutuse tekst või vajuta „Laadi näide“.",
@@ -281,14 +327,14 @@
         "- Lood API integratsioonid ERP, SQL andmebaaside ja pilveteenuste vahele.\n" +
         "- Automatiseerid korduvad äriprotsessid (workflow + inimese kinnitusväravad) ning hoiad CI/CD testid rohelisena.\n\n" +
         "Kasuks tuleb: kogemus .NET (mitte ainult ASP.NET), C# (mitte C++) ja Dockeri keskkondadega.",
-      guardTitle: "Testi domeenilukku ja SSRF-kaitset",
-      guardDesc: "Iga AI-agendi saadetud URL parsitakse rangelt enne võrgupäringut: lubatud on ainult https://www.cvkeskus.ee, ilma portide, userinfo, reavahetuste ja kaustatee läbimiseta.",
+      guardTitle: "Domeenilukk ja SSRF-kaitse",
+      guardDesc: "Iga AI-agendi saadetud URL kontrollitakse rangelt enne võrgupäringut: lubatud on ainult https://www.cvkeskus.ee, ilma portide, userinfo, reavahetuste ja kaustatee läbimiseta.",
       testUrl: "Testi",
       verdictOk: "LUBATUD — Turvaline päring lubatud domeenile",
       verdictBlock: "BLOKEERITUD — Tagastati puhas ToolError",
       mcpResp: "Tagastatud MCP vastus",
       vectorsTitle: "Ühe klõpsu ründetestid",
-      vectorsDesc: "Samad ründemustrid on kaetud failis tests/test_job_radar.py (lisaks üks päris lubatud kuulutus):",
+      vectorsDesc: "Samad ründemustrid on automaattestitud failis tests/test_job_radar.py (lisaks üks päris lubatud kuulutus):",
       guardVectorValid: "Lubatud päris kuulutus",
       guardNoSample: "Aadress läbib filtri. Seda kuulutust hetktõmmises pole (veebileht ise cvkeskus.ee-le päringuid ei tee).",
       gStep1: "1. Protokoll, host, port & userinfo",
@@ -304,85 +350,93 @@
       gStep3Fail: "Peatatud juba sisendfiltris",
       pass: "OK",
       block: "BLOKK",
-      a1Step: "01 · READ-ONLY",
-      a1Title: "Ainult lugemisõigus",
+      a1Step: "01 · Ainult lugemine",
+      a1Title: "Turvaline read-only leping",
       a1Desc: "Kõik 4 MCP tööriista kannavad read_only_hint=True märget. Ainult GET-päringud — ei küpsiseid, sisselogimist ega isikuandmete saatmist.",
-      a2Step: "02 · ALLOWLIST",
+      a2Step: "02 · Domeenilukk",
       a2Title: "Range SSRF-kaitse",
-      a2Desc: "urlsplit() kontrollib protokolli, täpset hosti, porte, userinfo'd ja kaustateed. _AllowlistRedirectHandler blokeerib võõrale hosti suunamise enne ühendust.",
-      a3Step: "03 · DETERMINISTLIK",
+      a2Desc: "urlsplit() kontrollib protokolli, täpset hosti, porte, userinfo'd ja kaustateed. Suunamised võõrale domeenile peatatakse enne ühenduse avamist.",
+      a3Step: "03 · Reeglipõhine",
       a3Title: "Täpne koodipõhine skoor",
-      a3Desc: "C ei kattu C#-ga, .NET ei kattu ASP.NET-ga ning pikemad tüved leiavad ka eesti käänded (automat → automatiseerimine). Sama kood töötab Pythonis ja JS-is.",
-      a4Step: "04 · CI & SNAPSHOT",
+      a3Desc: "Java ei kattu JavaScriptiga, C ei kattu C#-ga, .NET ei kattu ASP.NET-ga ning eesti käänded (automat → automatiseerimine) töötavad nii Pythonis kui JS-is.",
+      a4Step: "04 · Automaatika",
       a4Title: "Testid ja igapäevane uuendus",
       a4Desc: "Lõimekindel 1 req/s piirang, 15m vahemälu, 2 MB limiit, offline pytest + JS/Python pariteeditestid ja igapäevane fail-safe GitHub Actions uuendus.",
       installCodeTitle: "Käivita Claude Code'is (või lokaalselt)",
-      installDesktopTitle: "Claude Desktop / Cursor MCP config",
+      installDesktopTitle: "Claude Desktop / Cursor MCP seadistus",
       footerLeft: "Autor: Hendri Mikita · MIT litsents · Andmed: igapäevane cvkeskus.ee hetktõmmis · Ei ole seotud cvkeskus.ee-ga",
     },
     en: {
-      docTitle: "job-radar-mcp — Safe Read-Only MCP Server for AI Agents",
+      docTitle: "Job Radar — Smart Skill Matcher for Estonian Tech Roles",
       docDesc: "Open-source read-only MCP server that searches Estonian IT job ads on cvkeskus.ee, scores matches deterministically, and enforces strict SSRF protection.",
       ariaLang: "Language",
       ariaKeyword: "Add your skill or paste a list",
-      ariaDetail: "Role breakdown",
+      ariaDetail: "Role overview",
       ariaRemove: "Remove",
       ariaTabs: "Views",
       ariaSort: "Sort order",
+      ariaTrust: "Quality highlights",
       githubBtn: " Repo",
       themeLight: "Light",
       themeDark: "Dark",
-      heroTitle: "Safe, Read-Only Job Radar for AI Agents",
-      heroSub: "Open-source MCP server (Python 3.12+, MIT) letting any AI agent search Estonian IT listings on cvkeskus.ee, score matches in pure deterministic code, and block SSRF URLs before opening a socket.",
-      mTests: "Offline tests (CI)",
-      mRate: "Rate cap + 15m cache",
-      mZero: "Deterministic code",
-      tabMatch: "Live Listings",
-      tabCustom: "Test Your Own Text",
-      tabGuard: "SSRF Guard",
-      tabArch: "Install & MCP",
-      tryProfile: "Profile:",
+      heroTitle: "Find Your Best-Fit Estonian Tech Roles in Seconds",
+      heroSub: "Enter your skills to score live Estonian IT roles from cvkeskus.ee instantly — or connect the open-source MCP server to your AI agent.",
+      mTests: "automated tests",
+      mZeroVal: "0 LLM",
+      mZero: "deterministic scoring",
+      mRate: "polite rate cap",
+      mLicense: "Open-source (MIT)",
+      tabMatch: "Job Matches",
+      tabCustom: "Test Your Own Ad",
+      tabGuard: "Security Guard",
+      tabArch: "For AI Agents (MCP)",
+      tryProfile: "Choose role:",
       presetAi: "AI & Agents",
       presetBackend: "Backend & Cloud",
       presetDevops: "DevOps & Security",
       presetFullstack: "Full-Stack & Web",
-      shareBtn: "Copy profile link",
+      shareBtn: "Share profile",
       shareCopied: "Link copied",
       clearBtn: "Clear",
       resetBtn: "Reset",
       addKw: "+ Add",
-      kwPlaceholder: "Add or paste skills...",
-      pasteHint: "Tip: paste a comma- or newline-separated skill list directly (e.g. Python, SQL, Docker) — the same scorer powers both tabs.",
-      remoteOnly: "Remote possible only",
-      sortScore: "Match %",
+      kwPlaceholder: "Add a skill or paste a list...",
+      pasteHint: "Tip: paste a whole skill list at once (e.g. Python, SQL, Docker, AWS).",
+      remoteOnly: "Remote only",
+      sortScore: "Best match",
       sortPosted: "Newest first",
-      sortSalary: "Salary listed first",
-      matchCount: (shown, total) => `${shown} / ${total} listings`,
-      statusLoading: "Loading listings…",
-      statusLive: (time, count) => `cvkeskus.ee · ${count} live ads · ${time}`,
+      sortSalary: "Salary first",
+      matchCount: (shown, total) => `${shown} / ${total} roles`,
+      statusLoading: "Loading roles…",
+      statusLive: (time, count) => `cvkeskus.ee · ${count} live roles · ${time}`,
       statusStale: "older than 48h",
       statusFile: "local copy (file://)",
       statusError: "Could not load snapshot",
-      modeLiveNote: (time) => `Daily GitHub Actions snapshot · updated ${time} (Tallinn time)`,
-      remoteYes: "Remote possible",
-      remoteNo: "Remote not mentioned",
+      modeLiveNote: (time) => `Updated daily · ${time} (Tallinn time)`,
+      remoteYes: "Remote",
       noSalary: "Salary not listed",
       posted: "Posted",
-      validThrough: "Valid until",
+      validThrough: "Open until",
       expired: "Expired",
       noHits: "No matched skills",
-      noJobs: "No listings match this filter.",
-      subOverview: "Role Breakdown",
+      noJobs: "No roles match this filter.",
+      subOverview: "Overview",
       subWire: "MCP JSON",
       openAd: "Open on CV Keskus ↗",
-      testInGuard: "Test in SSRF Guard →",
+      testInGuard: "Check URL safety →",
       lblHits: "Matched skills",
-      lblMisses: "Not mentioned in ad",
-      lblBullets: "Extracted ad bullets (job_details)",
+      lblMisses: "Not mentioned",
+      lblBullets: "Role highlights",
+      showAllBullets: (n) => `Show all ${n} highlights`,
+      showLessBullets: "Show less",
+      translatedNote: "Translated from Estonian",
+      showingOriginalNote: "Showing original Estonian ad",
+      viewOriginal: "View original",
+      viewEnglish: "Show English",
       fullMatch: "100% profile match",
       none: "None",
-      hintText: (name, score) => `Another profile fits better: “${name}” scores this role ${score}%.`,
-      hintBtn: "Switch profile",
+      hintText: (name, score) => `Another role fits better: “${name}” scores this listing ${score}%.`,
+      hintBtn: "Switch role",
       copyJson: "Copy JSON",
       copyCmd: "Copy",
       copied: "Copied",
@@ -394,7 +448,7 @@
       customTextLbl: "Job ad text",
       customTextPlaceholder: "Paste any job description or requirements here...",
       customPrivacy: "100% local in your browser · nothing is sent to a server",
-      customResultTitle: "Deterministic Match Result",
+      customResultTitle: "Match Result",
       customMeta: (hits, total) => `${hits} / ${total} skills found in text`,
       customPreviewLbl: "Highlighted matches",
       customPreviewEmpty: "Paste a job ad on the left or click “Load sample”.",
@@ -405,7 +459,7 @@
         "- Reliable API integrations across ERP, SQL databases and cloud services.\n" +
         "- Automated business workflows with human-in-the-loop gates and CI/CD test suites.\n\n" +
         "Nice to have: experience with .NET (not just ASP.NET), C# (not C++) and Docker.",
-      guardTitle: "Test the Host Allowlist & SSRF Guard",
+      guardTitle: "Host Allowlist & SSRF Guard",
       guardDesc: "Every URL from an AI agent is strictly parsed before any socket opens: only https://www.cvkeskus.ee is permitted, with no custom ports, userinfo, control chars, or traversal.",
       testUrl: "Test URL",
       verdictOk: "ALLOWED — Safe request to allowlisted host",
@@ -428,16 +482,16 @@
       gStep3Fail: "Short-circuited by input guard",
       pass: "PASS",
       block: "BLOCK",
-      a1Step: "01 · READ-ONLY",
+      a1Step: "01 · Read-Only",
       a1Title: "Read-Only by Contract",
       a1Desc: "All 4 MCP tools declare read_only_hint=True. GET only — zero cookies, zero login, zero personal data leaves your machine.",
-      a2Step: "02 · ALLOWLIST",
+      a2Step: "02 · Allowlist",
       a2Title: "Zero-SSRF Allowlist",
-      a2Desc: "urlsplit() verifies scheme, exact host, port, userinfo and path. _AllowlistRedirectHandler refuses off-host redirects before opening a socket.",
-      a3Step: "03 · DETERMINISTIC",
+      a2Desc: "urlsplit() verifies scheme, exact host, port, userinfo and path. Off-host redirects are refused before opening a socket.",
+      a3Step: "03 · Deterministic",
       a3Title: "Pure-Code Scoring",
-      a3Desc: "C never matches C#, .NET never matches ASP.NET, and longer stems match Estonian inflections (automat → automatiseerimine). Shared across Python and JS.",
-      a4Step: "04 · CI & SNAPSHOT",
+      a3Desc: "Java never matches JavaScript, C never matches C#, .NET never matches ASP.NET, and longer stems match Estonian inflections. Shared across Python and JS.",
+      a4Step: "04 · Automated",
       a4Title: "Verified CI & Daily Snapshot",
       a4Desc: "Thread-safe 1 req/s cap, 15m cache, 2 MB limit, offline pytest + JS/Python parity suite, and a fail-safe daily GitHub Actions snapshot.",
       installCodeTitle: "Run in Claude Code (or locally)",
@@ -455,6 +509,7 @@
         url: "https://www.cvkeskus.ee/ai-agentide-arendaja-ja-implementeerija-tallinnas-kindlustusest-kindlustusmaakler-ou-1066842",
         slug: "ai-agentide-arendaja-ja-implementeerija-tallinnas-kindlustusest-kindlustusmaakler-ou-1066842",
         title: "AI-AGENTIDE ARENDAJA JA IMPLEMENTEERIJA",
+        title_en: "AI Agent Developer & Implementer",
         company: "KindlustusEst Kindlustusmaakler OÜ",
         posted: "2026-11-26",
         valid_through: "2026-12-14",
@@ -465,6 +520,11 @@
           "Mõtled välja strateegilised AI workflow lahendused alates sellest, mis andmeid ja süsteeme agent kasutab, kuni selleni, kus peab jääma human in the loop.",
           "Sul on tehniline taust ehk tunned API-sid, MCP-d ja erinevaid integratsioone ning oled kasutanud suuremaid LLM-lahendusi reaalsete äriprobleemide lahendamiseks.",
           "Kasuks tuleb varasem tarkvaraanalüütiku või -arhitekti taust.",
+        ],
+        bullet_points_en: [
+          "Design strategic AI workflow solutions end to end — from which data and systems an agent accesses to where a human in the loop must remain.",
+          "Strong technical background: you know APIs, MCP, and system integrations, and have used major LLMs to solve real business problems.",
+          "Prior experience as a software analyst or software architect is a strong plus.",
         ],
       },
       {
@@ -514,26 +574,41 @@
     const text = (v) => (typeof v === "string" ? v : "");
     const jobs = (Array.isArray(data?.jobs) ? data.jobs : [])
       .filter((j) => j && typeof j.url === "string" && LISTING_URL.test(j.url) && text(j.title))
-      .map((j) => ({
-        url: j.url,
-        slug: j.url.slice(BASE.length + 1),
-        title: text(j.title),
-        company: text(j.company),
-        posted: text(j.posted),
-        valid_through: text(j.valid_through),
-        employment_type: text(j.employment_type),
-        salary: text(j.salary) || null,
-        remote_possible: j.remote_possible === true,
-        bullet_points: (Array.isArray(j.bullet_points) ? j.bullet_points : []).filter((b) => typeof b === "string"),
-      }));
+      .map((j) => {
+        const bullets = (Array.isArray(j.bullet_points) ? j.bullet_points : []).filter((b) => typeof b === "string");
+        const titleEn = text(j.title_en).trim();
+        const bulletsEn = (Array.isArray(j.bullet_points_en) ? j.bullet_points_en : []).filter((b) => typeof b === "string");
+        const item = {
+          url: j.url,
+          slug: j.url.slice(BASE.length + 1),
+          title: text(j.title),
+          company: text(j.company),
+          posted: text(j.posted),
+          valid_through: text(j.valid_through),
+          employment_type: text(j.employment_type),
+          salary: text(j.salary) || null,
+          remote_possible: j.remote_possible === true,
+          bullet_points: bullets,
+        };
+        if (titleEn && bulletsEn.length) {
+          item.title_en = titleEn;
+          item.bullet_points_en = bulletsEn;
+        }
+        return item;
+      });
     const updated = new Date(text(data?.updated_at));
     if (!jobs.length || Number.isNaN(updated.getTime())) throw new Error("invalid snapshot");
     return { jobs, updated };
   }
 
-  function betterPreset(job, currentScore) {
-    const best = Object.keys(PRESETS)
-      .map((key) => ({ key, score: scoreJob(job, PRESETS[key]).score }))
+  function activePresets() {
+    return PRESETS_BY_LANG[lang] || PRESETS_BY_LANG.et;
+  }
+
+  function betterPreset(viewJob, currentScore) {
+    const presets = activePresets();
+    const best = Object.keys(presets)
+      .map((key) => ({ key, score: scoreJob(viewJob, presets[key]).score }))
       .sort((a, b) => b.score - a.score)[0];
     return best.score >= 50 && best.score - currentScore >= 25 ? best : null;
   }
@@ -585,7 +660,7 @@
   }
 
   function buildRingNode(score) {
-    const r = 20;
+    const r = 21;
     const c = 2 * Math.PI * r;
     const offset = c * (1 - score / 100);
     const tone = score >= 60 ? "ring-high" : score >= 30 ? "ring-mid" : "ring-low";
@@ -595,21 +670,21 @@
 
     const ns = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("width", "52");
-    svg.setAttribute("height", "52");
-    svg.setAttribute("viewBox", "0 0 52 52");
+    svg.setAttribute("width", "54");
+    svg.setAttribute("height", "54");
+    svg.setAttribute("viewBox", "0 0 54 54");
     svg.setAttribute("aria-hidden", "true");
 
     const track = document.createElementNS(ns, "circle");
     track.setAttribute("class", "ring-track");
-    track.setAttribute("cx", "26");
-    track.setAttribute("cy", "26");
+    track.setAttribute("cx", "27");
+    track.setAttribute("cy", "27");
     track.setAttribute("r", String(r));
 
     const prog = document.createElementNS(ns, "circle");
     prog.setAttribute("class", "ring-prog");
-    prog.setAttribute("cx", "26");
-    prog.setAttribute("cy", "26");
+    prog.setAttribute("cx", "27");
+    prog.setAttribute("cy", "27");
     prog.setAttribute("r", String(r));
     prog.setAttribute("stroke-dasharray", c.toFixed(1));
     prog.setAttribute("stroke-dashoffset", offset.toFixed(1));
@@ -687,10 +762,12 @@
   let lang = [params.get("lang"), readStored("lang")].find(isLang) || "et";
 
   const urlSkills = params.get("skills") ? splitSkillsInput(params.get("skills")) : [];
-  let keywords = urlSkills.length ? urlSkills : [...PRESETS.ai];
   let activePreset = urlSkills.length ? null : "ai";
+  let keywords = urlSkills.length ? urlSkills : [...(PRESETS_BY_LANG[lang] || PRESETS_BY_LANG.et).ai];
   let JOBS = [];
   let selectedSlug = null;
+  let showOriginalSelected = false;
+  let bulletsExpanded = false;
   let dataInfo = { state: "loading", updated: null };
   let lastWireText = "";
 
@@ -704,7 +781,9 @@
 
   function syncPresetPills() {
     document.querySelectorAll("[data-preset]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.preset === activePreset);
+      const on = b.dataset.preset === activePreset;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
     });
   }
 
@@ -724,15 +803,15 @@
 
     if (dataInfo.updated) {
       const formatted = tallinnTime(dataInfo.updated);
-      text = t.statusLive(formatted, JOBS.length);
-      modeMeta.textContent = t.modeLiveNote(formatted);
-      const stale = Date.now() - dataInfo.updated.getTime() > 48 * 3600 * 1000;
+      const ageHours = (Date.now() - dataInfo.updated.getTime()) / 3600000;
+      const stale = ageHours > 48;
       if (dataInfo.state === "file") {
-        text += ` · ${t.statusFile}`;
+        text = `${t.statusFile} · ${JOBS.length}`;
         tone = "warn";
-      } else if (stale) {
-        text += ` · ${t.statusStale}`;
-        tone = "warn";
+      } else {
+        text = t.statusLive(formatted, JOBS.length) + (stale ? ` · ${t.statusStale}` : "");
+        tone = stale ? "warn" : "";
+        modeMeta.textContent = t.modeLiveNote(formatted);
       }
     }
     pill.className = "status-pill" + (tone ? " " + tone : "");
@@ -740,27 +819,29 @@
   }
 
   function updateThemeButton() {
-    const t = I18N[lang];
     const isDark = document.documentElement.dataset.theme === "dark";
+    const t = I18N[lang];
     document.getElementById("theme-toggle").textContent = isDark ? t.themeLight : t.themeDark;
   }
 
   function renderKeywords() {
-    kwBox.querySelectorAll(".kw-chip").forEach((n) => n.remove());
-    keywords.forEach((kw) => {
+    const t = I18N[lang];
+    kwBox.querySelectorAll(".kw-chip").forEach((c) => c.remove());
+    keywords.forEach((kw, idx) => {
       const chip = el("span", "kw-chip");
       chip.append(document.createTextNode(kw));
       const rm = el("button", "", "×");
       rm.type = "button";
-      rm.setAttribute("aria-label", `${I18N[lang].ariaRemove} ${kw}`);
+      rm.setAttribute("aria-label", `${t.ariaRemove} ${kw}`);
       rm.addEventListener("click", () => {
-        keywords = keywords.filter((k) => k !== kw);
+        keywords.splice(idx, 1);
         activePreset = null;
         syncPresetPills();
         syncCustomSkillsField();
         renderKeywords();
         renderRanker();
         renderCustom();
+        kwInput.focus();
       });
       chip.append(rm);
       kwBox.insertBefore(chip, kwInput);
@@ -768,9 +849,9 @@
   }
 
   function addSkillsFromRaw(raw) {
-    const added = splitSkillsInput(raw);
-    if (!added.length) return;
-    keywords = normalizeKeywords([...keywords, ...added]);
+    const incoming = splitSkillsInput(raw);
+    if (!incoming.length) return;
+    keywords = normalizeKeywords([...keywords, ...incoming]);
     activePreset = null;
     syncPresetPills();
     syncCustomSkillsField();
@@ -779,29 +860,43 @@
     renderCustom();
   }
 
+  function salaryNumber(salary) {
+    if (!salary) return -1;
+    const nums = salary.match(/\d[\d ]*/g);
+    if (!nums) return -1;
+    return Math.max(...nums.map((n) => parseInt(n.replace(/\s+/g, ""), 10) || 0));
+  }
+
   function renderRanker() {
     const t = I18N[lang];
-    const rankedByScore = JOBS
-      .map((job) => ({ job, match: scoreJob(job, keywords) }))
-      .sort((a, b) => b.match.score - a.match.score);
+    const scored = JOBS.map((rawJob) => {
+      const viewJob = displayJob(rawJob, lang, rawJob.slug === selectedSlug && showOriginalSelected);
+      return { rawJob, job: viewJob, match: scoreJob(viewJob, keywords) };
+    });
+    const rankedByScore = [...scored].sort((a, b) => b.match.score - a.match.score);
 
-    let visible = rankedByScore.filter((s) => !remoteOnly.checked || s.job.remote_possible);
-    if (sortBy.value === "posted") {
-      visible = [...visible].sort((a, b) => b.job.posted.localeCompare(a.job.posted) || b.match.score - a.match.score);
-    } else if (sortBy.value === "salary") {
-      visible = [...visible].sort((a, b) => Number(Boolean(b.job.salary)) - Number(Boolean(a.job.salary)) || b.match.score - a.match.score);
+    let visible = scored.filter((s) => !remoteOnly.checked || s.job.remote_possible);
+    const sortMode = sortBy.value;
+    if (sortMode === "posted") {
+      visible.sort((a, b) => (b.job.posted || "").localeCompare(a.job.posted || "") || b.match.score - a.match.score);
+    } else if (sortMode === "salary") {
+      visible.sort((a, b) => salaryNumber(b.job.salary) - salaryNumber(a.job.salary) || b.match.score - a.match.score);
+    } else {
+      visible.sort((a, b) => b.match.score - a.match.score);
     }
 
-    document.getElementById("match-count").textContent = JOBS.length ? t.matchCount(visible.length, JOBS.length) : "";
-
-    if (visible.length && !visible.some((s) => s.job.slug === selectedSlug)) {
-      selectedSlug = visible[0].job.slug;
+    if (!visible.some((s) => s.job.slug === selectedSlug)) {
+      selectedSlug = visible[0]?.job.slug || null;
+      showOriginalSelected = false;
+      bulletsExpanded = false;
     }
 
+    document.getElementById("match-count").textContent = t.matchCount(visible.length, JOBS.length);
     jobListEl.replaceChildren();
+
     visible.forEach(({ job, match }) => {
       const isSelected = job.slug === selectedSlug;
-      const card = el("article", "job-card" + (isSelected ? " selected" : ""));
+      const card = el("div", `job-card${isSelected ? " selected" : ""}`);
       card.tabIndex = 0;
       card.setAttribute("role", "button");
       card.setAttribute("aria-pressed", String(isSelected));
@@ -812,15 +907,21 @@
       main.append(el("h3", "job-title", formatDisplayTitle(job.title)));
 
       const meta = el("div", "job-meta");
-      meta.append(el("span", "", `${job.company} ·`));
-      meta.append(el("span", job.salary ? "salary-pill" : "", job.salary || t.noSalary));
+      meta.append(el("span", "", job.company));
+      if (job.salary) {
+        meta.append(el("span", "", "·"));
+        meta.append(el("span", "salary-pill", job.salary));
+      }
       if (isExpired(job)) meta.append(el("span", "badge danger", t.expired));
-      meta.append(el("span", `badge ${job.remote_possible ? "remote" : "onsite"}`, job.remote_possible ? t.remoteYes : t.remoteNo));
+      if (job.remote_possible) meta.append(el("span", "badge remote", t.remoteYes));
       main.append(meta);
 
       const tags = el("div", "tag-row");
       if (match.hits.length) {
-        match.hits.forEach((h) => tags.append(el("span", "badge hit", h)));
+        match.hits.slice(0, CARD_MAX_TAGS).forEach((h) => tags.append(el("span", "badge hit", h)));
+        if (match.hits.length > CARD_MAX_TAGS) {
+          tags.append(el("span", "badge more", `+${match.hits.length - CARD_MAX_TAGS}`));
+        }
       } else {
         tags.append(el("span", "badge miss", t.noHits));
       }
@@ -830,7 +931,11 @@
       card.append(row);
 
       const select = () => {
-        selectedSlug = job.slug;
+        if (selectedSlug !== job.slug) {
+          selectedSlug = job.slug;
+          showOriginalSelected = false;
+          bulletsExpanded = false;
+        }
         renderRanker();
         if (window.matchMedia("(max-width: 980px)").matches) {
           const detail = document.getElementById("detail-card");
@@ -862,8 +967,14 @@
 
       const dMeta = document.getElementById("d-meta");
       dMeta.replaceChildren();
-      dMeta.append(el("span", "", `${job.company} ·`));
-      dMeta.append(el("span", job.salary ? "salary-pill" : "", job.salary || t.noSalary));
+      dMeta.append(el("span", "", job.company));
+      if (job.salary) {
+        dMeta.append(el("span", "", "·"));
+        dMeta.append(el("span", "salary-pill", job.salary));
+      } else {
+        dMeta.append(el("span", "", `· ${t.noSalary}`));
+      }
+      if (job.remote_possible) dMeta.append(el("span", "badge remote", t.remoteYes));
       const dates = [
         job.posted && `${t.posted}: ${job.posted}`,
         job.valid_through && `${t.validThrough}: ${job.valid_through}`,
@@ -872,6 +983,17 @@
 
       document.getElementById("d-ring").replaceChildren(buildRingNode(match.score));
       document.getElementById("d-link").href = job.url;
+
+      const transBar = document.getElementById("d-translation-bar");
+      transBar.classList.toggle("hidden", !job.hasTranslation);
+      if (job.hasTranslation) {
+        document.getElementById("d-translation-note").textContent = job.showingTranslated
+          ? t.translatedNote
+          : t.showingOriginalNote;
+        document.getElementById("d-translation-toggle").textContent = job.showingTranslated
+          ? t.viewOriginal
+          : t.viewEnglish;
+      }
 
       const better = betterPreset(job, match.score);
       document.getElementById("d-hint").classList.toggle("hidden", !better);
@@ -900,11 +1022,21 @@
 
       const dBullets = document.getElementById("d-bullets");
       dBullets.replaceChildren();
-      job.bullet_points.forEach((b) => {
+      const totalBullets = job.bullet_points.length;
+      const shownBullets = bulletsExpanded ? job.bullet_points : job.bullet_points.slice(0, BULLET_PREVIEW_COUNT);
+      shownBullets.forEach((b) => {
         const li = document.createElement("li");
         li.append(buildHighlightedFragment(b, match.hits));
         dBullets.append(li);
       });
+
+      const moreBtn = document.getElementById("d-bullets-more");
+      if (totalBullets > BULLET_PREVIEW_COUNT) {
+        moreBtn.classList.remove("hidden");
+        moreBtn.textContent = bulletsExpanded ? t.showLessBullets : t.showAllBullets(totalBullets);
+      } else {
+        moreBtn.classList.add("hidden");
+      }
     }
 
     const cleanKw = normalizeKeywords(keywords);
@@ -1004,18 +1136,29 @@
     });
   }
 
-  function applyLang() {
+  function applyLang(prevLang) {
     const t = I18N[lang];
     document.documentElement.lang = lang;
     document.title = t.docTitle;
     document.querySelector('meta[name="description"]').content = t.docDesc;
     document.getElementById("metric-tests").textContent = `${TEST_COUNT} / ${TEST_COUNT}`;
 
+    if (activePreset && PRESETS_BY_LANG[lang]?.[activePreset]) {
+      keywords = [...PRESETS_BY_LANG[lang][activePreset]];
+      syncCustomSkillsField();
+    }
+
+    if (prevLang && customTextInput.value === I18N[prevLang].customSampleText) {
+      customTextInput.value = t.customSampleText;
+    }
+
     document.querySelectorAll("[data-i18n-aria]").forEach((n) => {
       n.setAttribute("aria-label", t[n.dataset.i18nAria]);
     });
     document.querySelectorAll("[data-lang]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.lang === lang);
+      const on = b.dataset.lang === lang;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
     });
     document.querySelectorAll("[data-i18n]").forEach((n) => {
       const key = n.dataset.i18n;
@@ -1048,14 +1191,17 @@
   // Event bindings
   document.querySelectorAll("[data-lang]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      const prevLang = lang;
       lang = btn.dataset.lang;
+      if (lang === prevLang) return;
+      showOriginalSelected = false;
       store("lang", lang);
       const here = new URL(window.location.href);
       if (here.searchParams.has("lang")) {
         here.searchParams.set("lang", lang);
         history.replaceState(null, "", here);
       }
-      applyLang();
+      applyLang(prevLang);
     });
   });
 
@@ -1068,6 +1214,16 @@
 
   document.querySelectorAll("[data-tab]").forEach((btn) => {
     btn.addEventListener("click", () => showTab(btn.dataset.tab));
+  });
+
+  document.getElementById("d-translation-toggle").addEventListener("click", () => {
+    showOriginalSelected = !showOriginalSelected;
+    renderRanker();
+  });
+
+  document.getElementById("d-bullets-more").addEventListener("click", () => {
+    bulletsExpanded = !bulletsExpanded;
+    renderRanker();
   });
 
   document.getElementById("d-url-test").addEventListener("click", () => {
@@ -1097,7 +1253,7 @@
   document.querySelectorAll("[data-preset]").forEach((btn) => {
     btn.addEventListener("click", () => {
       activePreset = btn.dataset.preset;
-      keywords = [...PRESETS[activePreset]];
+      keywords = [...activePresets()[activePreset]];
       syncPresetPills();
       syncCustomSkillsField();
       renderKeywords();
@@ -1154,7 +1310,7 @@
 
   document.getElementById("reset-btn").addEventListener("click", () => {
     activePreset = "ai";
-    keywords = [...PRESETS.ai];
+    keywords = [...activePresets().ai];
     remoteOnly.checked = false;
     sortBy.value = "score";
     syncPresetPills();
@@ -1228,15 +1384,18 @@
         JOBS = jobs;
         dataInfo = { state: "file", updated };
       } else {
-        console.error(err);
+        JOBS = [];
         dataInfo = { state: "error", updated: null };
       }
     }
-    applyLang();
+    renderStatus();
+    renderVectors();
+    renderRanker();
   }
 
-  // Boot
+  // Init
   syncCustomSkillsField();
+  customTextInput.value = I18N[lang].customSampleText;
   applyLang();
   loadJobs();
 })();

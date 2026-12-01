@@ -25,8 +25,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install -e .
-      - run: python refresh_snapshot.py
+      - run: python -m pip install -e ".[dev]"
+      - name: Refresh snapshot (and translate new Estonian ads if an API key is configured)
+        env:
+          DEEPL_API_KEY: ${{ secrets.DEEPL_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python refresh_snapshot.py
+      - name: Verify snapshot & test suite before committing
+        run: pytest -q
       - name: Commit and push if the snapshot changed
         id: publish
         run: |
