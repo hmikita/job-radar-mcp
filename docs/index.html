@@ -773,6 +773,44 @@
       word-break: break-word;
     }
 
+    /* Role breakdown: profile hint + sample URL */
+    .profile-hint, .sample-url {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 12px;
+      flex-wrap: wrap;
+      padding: 11px 14px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+
+    .profile-hint {
+      margin-bottom: 12px;
+      border-color: var(--blue-border);
+      background: var(--blue-bg);
+      font-size: 13.5px;
+    }
+
+    .profile-hint > span { flex: 1 1 220px; min-width: 0; }
+
+    .sample-url-text { flex: 1 1 220px; min-width: 0; }
+
+    .sample-url-text .section-label { display: block; margin: 0 0 3px; }
+
+    .sample-url code {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-2);
+      overflow-wrap: anywhere;
+    }
+
+    .btn-small { padding: 6px 11px; font-size: 12.5px; }
+
+    #view-guard { scroll-margin-top: 84px; }
+
     /* Security Guard View — ZERO OVERFLOW */
     .guard-layout {
       display: grid;
@@ -968,6 +1006,7 @@
       .url-row { flex-wrap: wrap; }
       .url-input { flex-basis: 100%; }
       .url-row .btn { width: 100%; }
+      .profile-hint .btn, .sample-url .btn { width: 100%; }
       .vector-btn { flex-direction: column; align-items: flex-start; gap: 7px; }
       .vector-url { flex: none; width: 100%; white-space: normal; overflow-wrap: anywhere; }
     }
@@ -1113,6 +1152,19 @@
           </div>
 
           <div id="sub-overview">
+            <div class="profile-hint hidden" id="d-hint">
+              <span id="d-hint-text"></span>
+              <button class="btn btn-small" id="d-hint-btn" type="button"></button>
+            </div>
+
+            <div class="sample-url">
+              <div class="sample-url-text">
+                <span class="section-label" data-i18n="lblSampleUrl">Näidise URL (sünteetiline)</span>
+                <code id="d-url"></code>
+              </div>
+              <button class="btn btn-small btn-accent" id="d-url-test" type="button" data-i18n="testInGuard">Testi turvafiltris →</button>
+            </div>
+
             <div class="section-label" data-i18n="lblHits">Kattuvad oskused</div>
             <div class="tag-row" id="d-hits" style="margin-top:0;"></div>
 
@@ -1265,6 +1317,10 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
         lblMisses: "Kuulutuses mainimata",
         lblBullets: "Punktid kuulutusest (job_details)",
         fullMatch: "100% kattuvus",
+        lblSampleUrl: "Näidise URL (sünteetiline)",
+        testInGuard: "Testi turvafiltris →",
+        hintText: (name, score) => `Proovi teist profiili: „${name}“ annab selle rolli skooriks ${score}%.`,
+        hintBtn: "Vaheta profiili",
         none: "Puudub",
         copyJson: "Kopeeri JSON",
         copied: "Kopeeritud",
@@ -1347,6 +1403,10 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
         lblMisses: "Not mentioned in ad",
         lblBullets: "Extracted ad bullets (job_details)",
         fullMatch: "100% profile match",
+        lblSampleUrl: "Sample URL (synthetic)",
+        testInGuard: "Test in SSRF Guard →",
+        hintText: (name, score) => `Try another profile: “${name}” scores this role ${score}%.`,
+        hintBtn: "Switch profile",
         none: "None",
         copyJson: "Copy JSON",
         copied: "Copied",
@@ -1547,6 +1607,17 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       ecom: ["AI", "Python", "API", "automat", "arhitekt", "Node.js", "SQL"],
       dotnet: ["C#", ".NET", "API", "SQL", "CI/CD", "Docker"]
     };
+
+    const PRESET_LABELS = { ai: "presetAi", ecom: "presetEcom", dotnet: "presetDotnet" };
+
+    // Suggest a preset only when the current profile scores this role weakly and another one scores it well.
+    function betterPreset(job, currentScore, language) {
+      if (currentScore >= 60) return null;
+      const best = Object.keys(PRESETS)
+        .map((key) => ({ key, score: scoreJob(job, localizeKeywords(PRESETS[key], language)).score }))
+        .sort((a, b) => b.score - a.score)[0];
+      return best.score >= 60 ? best : null;
+    }
 
     const GUARD_VECTORS = [
       { url: "https://evil.example.com/x-1234567", et: "Võõras domeen (SSRF)", en: "External host (SSRF)" },
@@ -1760,8 +1831,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
             <div class="job-main">
               <h3 class="job-title">${escapeHtml(job.title)}</h3>
               <div class="job-meta">
-                <span>${escapeHtml(job.company)}</span>
-                <span>&middot;</span>
+                <span>${escapeHtml(job.company)}&nbsp;&middot;</span>
                 <span>${escapeHtml(job.salary)}</span>
                 <span class="badge ${job.remote_possible ? "remote" : "onsite"}">${job.remote_possible ? t.remoteYes : t.remoteNo}</span>
               </div>
@@ -1794,8 +1864,17 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       if (active) {
         const { job, match } = active;
         document.getElementById("d-title").textContent = job.title;
-        document.getElementById("d-meta").innerHTML = `<span>${escapeHtml(job.company)}</span><span>&middot;</span><span>${escapeHtml(job.salary)}</span>`;
+        document.getElementById("d-meta").innerHTML = `<span>${escapeHtml(job.company)}&nbsp;&middot;</span><span>${escapeHtml(job.salary)}</span>`;
         document.getElementById("d-ring").innerHTML = ringSvg(match.score);
+        document.getElementById("d-url").textContent = job.url;
+        const better = betterPreset(job, match.score, lang);
+        document.getElementById("d-hint").classList.toggle("hidden", !better);
+        if (better) {
+          document.getElementById("d-hint-text").textContent = t.hintText(t[PRESET_LABELS[better.key]], better.score);
+          const hintBtn = document.getElementById("d-hint-btn");
+          hintBtn.textContent = t.hintBtn;
+          hintBtn.dataset.target = better.key;
+        }
         document.getElementById("d-hits").innerHTML = match.hits.length
           ? match.hits.map((h) => `<span class="badge hit">+ ${escapeHtml(h)}</span>`).join("")
           : `<span class="badge miss">${t.none}</span>`;
@@ -1913,18 +1992,35 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       updateThemeButton();
     });
 
-    document.querySelectorAll("[data-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const target = btn.dataset.tab;
-        document.querySelectorAll("[data-tab]").forEach((b) => {
-          const on = b.dataset.tab === target;
-          b.classList.toggle("active", on);
-          b.setAttribute("aria-selected", String(on));
-        });
-        ["rank", "guard", "arch"].forEach((id) => {
-          document.getElementById("view-" + id).classList.toggle("hidden", id !== target);
-        });
+    function showTab(target) {
+      document.querySelectorAll("[data-tab]").forEach((b) => {
+        const on = b.dataset.tab === target;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", String(on));
       });
+      ["rank", "guard", "arch"].forEach((id) => {
+        document.getElementById("view-" + id).classList.toggle("hidden", id !== target);
+      });
+    }
+
+    document.querySelectorAll("[data-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => showTab(btn.dataset.tab));
+    });
+
+    document.getElementById("d-url-test").addEventListener("click", () => {
+      const url = document.getElementById("d-url").textContent;
+      document.getElementById("guard-url").value = url;
+      renderGuard(url);
+      showTab("guard");
+      // The button is now hidden, so move focus to the checked URL and bring the verdict into view.
+      document.getElementById("guard-url").focus({ preventScroll: true });
+      document.getElementById("view-guard").scrollIntoView({ block: "start" });
+    });
+
+    document.getElementById("d-hint-btn").addEventListener("click", (e) => {
+      document.querySelector(`[data-preset="${e.currentTarget.dataset.target}"]`).click();
+      // The hint disappears after the switch; keep keyboard focus on the same role.
+      jobListEl.querySelector(`[data-slug="${selectedSlug}"]`)?.focus({ preventScroll: true });
     });
 
     document.querySelectorAll("[data-sub]").forEach((btn) => {
