@@ -1,0 +1,287 @@
+"""Offline tests: parser on a saved real page + allowlist guards. Live MCP round-trip in smoke_client.py."""
+
+import asyncio
+import email.message
+import io
+import pathlib
+import sys
+import urllib.error
+import urllib.request
+import urllib.response
+
+import pytest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+import job_radar  # noqa: E402
+
+FIXTURE = pathlib.Path(__file__).parent / "fixtures" / "listing_1066842.html"
+URL = "https://www.cvkeskus.ee/ai-agentide-arendaja-ja-implementeerija-tallinnas-kindlustusest-kindlustusmaakler-ou-1066842"
+
+
+def test_parse_listing_real_page():
+    job = job_radar.parse_listing(FIXTURE.read_text(encoding="utf-8"), URL)
+    assert job["title"] == "AI-AGENTIDE ARENDAJA JA IMPLEMENTEERIJA"
+    assert job["company"] == "KindlustusEst Kindlustusmaakler OÜ"
+    assert job["posted"] == "2026-11-26"
+    assert job["valid_through"] == "2026-12-14"
+    assert job["remote_possible"] is True
+    assert any("MCP" in b for b in job["bullet_points"])
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "https://evil.example.com/x-1234567",
+        "http://www.cvkeskus.ee/ai-arendaja-1066842",
+        "https://www.cvkeskus.ee.evil.com/ai-arendaja-1066842",
+        "https://www.cvkeskus.ee/../etc/passwd-1066842",
+        "https://www.cvkeskus.ee/ai-arendaja-1066842?redirect=https://evil.com",
+    ],
+)
+def test_job_details_rejects_non_allowlisted_urls(bad):
+    with pytest.raises(ValueError):
+        job_radar.job_details(bad)
+
+
+def test_fetch_blocks_other_hosts():
+    with pytest.raises(ValueError):
+        job_radar._fetch("https://example.com/")
+
+
+def test_tools_registered_read_only():
+    tools = asyncio.run(job_radar.mcp.list_tools())
+    names = {t.name for t in tools}
+    assert names == {"search_jobs", "job_details", "match_profile", "rank_jobs"}
+    assert all(t.annotations and t.annotations.read_only_hint for t in tools)
+
+
+def test_short_keywords_need_whole_word():
+    text = "kaitseressursside amet otsib inimest, kes aitab ai-agente ehitada"
+    assert job_radar._contains(text, "AI")
+    assert not job_radar._contains("kaitseressursside amet aitab", "AI")
+    assert job_radar._contains("protsesside automatiseerimine", "automat")
+
+
+def test_parse_listing_br_lines_without_li():
+    page = (
+        '<title>CV Keskus tööpakkumine Weekend Eesti OÜ AI TEHNILINE JUHT, 2026-11-18</title>'
+        '<script type="application/ld+json">{"@type": "JobPosting", "title": "AI TEHNILINE JUHT", '
+        '"datePosted": "2026-11-18T10:00:00+02:00", "description": "<p>SINU PEAMISED ÜLESANDED</p>'
+        'ERP, e-poe ja andmebaaside omavaheline integreerimine.<br />AI-agentide väljatöötamine ja juurutamine.<br />"}</script>'
+    )
+    job = job_radar.parse_listing(page, "https://www.cvkeskus.ee/x-1065191")
+    assert job["company"] == "Weekend Eesti OÜ"
+    assert "AI-agentide väljatöötamine ja juurutamine." in job["bullet_points"]
+
+
+@pytest.fixture
+def offline(monkeypatch):
+    """Fresh cache, no rate-limit sleep, and a failing socket layer so no test can reach the network."""
+
+    def no_network(*args, **kwargs):
+        raise AssertionError("test tried to open a real connection")
+
+    monkeypatch.setattr("socket.create_connection", no_network)
+    monkeypatch.setattr(job_radar, "_cache", {})
+    monkeypatch.setattr(job_radar, "MIN_INTERVAL", 0.0)
+
+
+def _fake_server(monkeypatch, routes):
+    """Run the real opener and redirect handler against canned responses. Returns the list of requested URLs."""
+    requested = []
+
+    class FakeHTTPS(urllib.request.HTTPSHandler):
+        def https_open(self, req):
+            requested.append(req.full_url)
+            code, location, body = routes[req.full_url]
+            headers = email.message.Message()
+            if location:
+                headers["Location"] = location
+            resp = urllib.response.addinfourl(io.BytesIO(body), headers, req.full_url, code)
+            resp.msg = "fake"
+            return resp
+
+    class FakeHTTP(urllib.request.HTTPHandler):
+        def http_open(self, req):
+            raise AssertionError(f"plain http request sent: {req.full_url}")
+
+    opener = urllib.request.build_opener(job_radar._AllowlistRedirectHandler, FakeHTTPS, FakeHTTP)
+    monkeypatch.setattr(job_radar, "_opener", opener)
+    return requested
+
+
+@pytest.mark.parametrize("code", [301, 302, 303, 307, 308])
+@pytest.mark.parametrize(
+    "target",
+    [
+        "https://evil.example.com/steal",
+        "http://www.cvkeskus.ee/downgrade",
+        "https://www.cvkeskus.ee.evil.com/x",
+        "https://www.cvkeskus.ee@evil.com/x",
+        "//169.254.169.254/latest/meta-data",
+    ],
+)
+def test_redirect_off_host_is_blocked_before_it_is_followed(offline, monkeypatch, code, target):
+    start = job_radar.BASE + "/start"
+    requested = _fake_server(monkeypatch, {start: (code, target, b"")})
+    with pytest.raises(job_radar.Blocked, match="redirect"):
+        job_radar._fetch(start)
+    assert requested == [start]
+    assert job_radar._cache == {}
+
+
+def test_redirect_on_host_is_followed(offline, monkeypatch):
+    start, end = job_radar.BASE + "/start", job_radar.BASE + "/end"
+    requested = _fake_server(monkeypatch, {start: (302, "/end", b""), end: (200, None, b"ok")})
+    assert job_radar._fetch(start) == "ok"
+    assert requested == [start, end]
+
+
+def test_production_opener_uses_allowlist_redirect_handler():
+    redirectors = [h for h in job_radar._opener.handlers if isinstance(h, urllib.request.HTTPRedirectHandler)]
+    assert [type(h) for h in redirectors] == [job_radar._AllowlistRedirectHandler]
+
+
+def test_failed_request_counts_against_rate_limit(offline, monkeypatch):
+    url = job_radar.BASE + "/gone"
+    _fake_server(monkeypatch, {url: (404, None, b"")})
+    monkeypatch.setattr(job_radar, "_last_request", 0.0)
+    with pytest.raises(urllib.error.HTTPError):
+        job_radar._fetch(url)
+    assert job_radar._last_request > 0
+
+
+def test_cache_is_bounded(offline, monkeypatch):
+    monkeypatch.setattr(job_radar, "CACHE_MAX_ENTRIES", 2)
+    urls = [f"{job_radar.BASE}/p{i}" for i in range(3)]
+    _fake_server(monkeypatch, {u: (200, None, b"x") for u in urls})
+    for u in urls:
+        job_radar._fetch(u)
+    assert list(job_radar._cache) == urls[1:]
+
+
+@pytest.mark.parametrize("keyword", ["C#", ".NET", "Node.js", "CI/CD", "C++"])
+@pytest.mark.parametrize("template", ["{}", "oskused: {}, sql", "kogemus ({}).", "{} arendaja"])
+def test_technical_tokens_match(keyword, template):
+    assert job_radar._contains(template.format(keyword).lower(), keyword)
+
+
+@pytest.mark.parametrize(
+    ("text", "keyword"),
+    [
+        ("abc# arendaja", "C#"),
+        ("c#x", "C#"),
+        ("veeb .network", ".NET"),
+        ("node.jsx", "Node.js"),
+        ("mynode.js", "Node.js"),
+        ("nodexjs", "Node.js"),
+        ("ci/cdn", "CI/CD"),
+        ("c# arendaja", "C"),
+        ("c++ arendaja", "C"),
+        ("mis tahes tekst", "  "),
+    ],
+)
+def test_technical_tokens_do_not_overmatch(text, keyword):
+    assert not job_radar._contains(text, keyword)
+
+
+def test_long_words_and_phrases_still_match_inflections():
+    assert job_radar._contains("ehitame ai-agente", "AI-agent")
+    assert job_radar._contains("masinõppe mudelite arendus", "masinõppe mudel")
+
+
+@pytest.mark.parametrize("text", ["Kaugtöö võimalus", "KAUGTÖÖD saab teha", "Töö kodukontoris", "Fully Remote role"])
+def test_remote_detected_in_visible_text(text):
+    assert job_radar.parse_listing(f"<p>{text}</p>", URL)["remote_possible"] is True
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "<p>Töö kontoris Tallinnas</p>",
+        '<script>var remote = true; // kaugtöö</script><p>Kontoritöö</p>',
+        "<style>.remote { color: red }</style><p>Kontoritöö</p>",
+        '<div class="remote-flag" data-x="kaugtöö">Kontoritöö</div>',
+        "<p>nonremote</p>",
+    ],
+)
+def test_remote_not_detected_from_markup_or_code(page):
+    assert job_radar.parse_listing(page, "https://www.cvkeskus.ee/arendaja-1000001")["remote_possible"] is False
+
+
+def _ad_page(title, bullet):
+    return (
+        f'<script type="application/ld+json">{{"@type": "JobPosting", "title": "{title}", '
+        f'"description": "<ul><li>{bullet}</li></ul>"}}</script>'
+    ).encode()
+
+
+def _ranking_site(monkeypatch):
+    slugs = ["noor-arendaja-1000001", "csharp-arendaja-1000002", "taisarendaja-1000003", "kadunud-arendaja-1000004"]
+    listing = "".join(f'<a href="/{s}">x</a>' for s in slugs).encode()
+    category = f"{job_radar.BASE}/{job_radar.CATEGORIES['it']}"
+    urls = [f"{job_radar.BASE}/{s}" for s in slugs]
+    routes = {
+        f"{category}?start=0": (200, None, listing),
+        f"{category}?start=25": (200, None, b""),
+        urls[0]: (200, None, _ad_page("NOOR ARENDAJA", "Kirjutad dokumentatsiooni iga päev")),
+        urls[1]: (200, None, _ad_page("ARENDAJA", "Arendad teenuseid keeles C# iga päev")),
+        urls[2]: (200, None, _ad_page("ARENDAJA", "C# ja .NET teenused ning CI/CD torud")),
+        urls[3]: (404, None, b""),
+    }
+    return urls, _fake_server(monkeypatch, routes)
+
+
+def test_rank_jobs_sorts_limits_skips_and_uses_cache(offline, monkeypatch):
+    urls, requested = _ranking_site(monkeypatch)
+    result = job_radar.rank_jobs("it", ["C#", ".NET", "CI/CD"], top_n=2)
+    assert [(m["url"], m["score"]) for m in result["matches"]] == [(urls[2], 100), (urls[1], 33)]
+    assert result["scanned"] == 3
+    assert result["skipped"] == [urls[3]]
+    first_run = len(requested)
+    assert job_radar.rank_jobs("it", ["C#", ".NET", "CI/CD"], top_n=2) == result
+    assert requested[first_run:] == [urls[3]]  # only the failed ad is fetched again
+
+
+def test_rank_jobs_keyword_prefilter(offline, monkeypatch):
+    urls, requested = _ranking_site(monkeypatch)
+    result = job_radar.rank_jobs("it", ["C#"], keywords=["csharp"])
+    assert [m["url"] for m in result["matches"]] == [urls[1]]
+    assert [u for u in requested if u in urls] == [urls[1]]
+
+
+def test_rank_jobs_caps_pages(monkeypatch):
+    seen = []
+    monkeypatch.setattr(job_radar, "search_jobs", lambda c, k, p: seen.append(p) or [])
+    job_radar.rank_jobs("it", ["x"], max_pages=99)
+    assert seen == [4]
+
+
+@pytest.mark.parametrize("profile", [[], ["  "]])
+def test_rank_jobs_needs_profile_keywords(offline, profile):
+    with pytest.raises(job_radar.ToolError):
+        job_radar.rank_jobs("it", profile)
+
+
+def test_rank_jobs_through_mcp(offline, monkeypatch):
+    from mcp import Client
+
+    _ranking_site(monkeypatch)
+
+    async def call():
+        async with Client(job_radar.mcp) as client:
+            return await client.call_tool("rank_jobs", {"category": "it", "profile_keywords": ["C#"], "top_n": 1})
+
+    res = asyncio.run(call())
+    assert not res.is_error
+    assert res.structured_content["matches"][0]["score"] == 100
+
+
+def test_related_ads_block_does_not_leak_remote_or_salary():
+    page = (
+        "<p>Kontoritöö Tallinnas</p><h3>Teistele pakkusid huvi veel ka need tööpakkumised:</h3>"
+        "<div>Tallinn / Kaugtöö, Kodukontor, 2000 - 3000 €</div>"
+    )
+    job = job_radar.parse_listing(page, "https://www.cvkeskus.ee/arendaja-1000001")
+    assert job["remote_possible"] is False
+    assert job["salary"] is None

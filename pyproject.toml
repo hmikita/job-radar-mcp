@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "job-radar-mcp"
+version = "0.2.0"
+description = "Read-only MCP server that searches and ranks Estonian job ads on cvkeskus.ee"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["mcp>=2,<3"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+job-radar-mcp = "job_radar:main"
+
+[tool.setuptools]
+py-modules = ["job_radar"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
