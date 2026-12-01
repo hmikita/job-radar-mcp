@@ -4,13 +4,29 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "job-radar-mcp"
-version = "0.2.0"
+version = "0.3.0"
 description = "Read-only MCP server that searches and ranks Estonian job ads on cvkeskus.ee"
 readme = "README.md"
+authors = [{ name = "Hendri Mikita" }]
 requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE"]
+keywords = ["mcp", "model-context-protocol", "ai-agents", "job-search", "estonia", "security"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Libraries",
+]
 dependencies = ["mcp>=2,<3"]
+
+[project.urls]
+Homepage = "https://github.com/hmikita/job-radar-mcp"
+Repository = "https://github.com/hmikita/job-radar-mcp"
+Issues = "https://github.com/hmikita/job-radar-mcp/issues"
+Demo = "https://hmikita.github.io/job-radar-mcp/"
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
@@ -23,3 +39,4 @@ py-modules = ["job_radar"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]

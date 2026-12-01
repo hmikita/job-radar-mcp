@@ -3,1084 +3,52 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none';">
   <title>job-radar-mcp — Turvaline MCP server AI-agentidele</title>
-  <meta name="description" content="Interaktiivne ET/EN demo: read-only MCP server Eesti IT-tööpakkumiste otsimiseks ja hindamiseks range SSRF-kaitse ja 111 automaattestiga.">
-  <link rel="icon" href="data:,">
-  <script>
-    // Apply the saved theme before first paint. Storage can be unavailable (privacy mode), so guard it.
-    try {
-      const savedTheme = localStorage.getItem("job-radar:theme");
-      if (savedTheme === "light" || savedTheme === "dark") document.documentElement.dataset.theme = savedTheme;
-    } catch (e) {}
-  </script>
-  <style>
-    :root {
-      --bg: #f5f7fb;
-      --bg-glow-1: rgba(16, 185, 129, 0.10);
-      --bg-glow-2: rgba(37, 99, 235, 0.08);
-      --surface: #ffffff;
-      --surface-2: #f8fafc;
-      --surface-hover: #f1f5f9;
-      --border: #e2e8f0;
-      --border-strong: #cbd5e1;
-      --border-top: rgba(255, 255, 255, 0.9);
-      --text: #0f172a;
-      --text-2: #475569;
-      --text-3: #57657a;
-      --accent: #047857;
-      --on-accent: #ffffff;
-      --accent-bg: #ecfdf5;
-      --accent-border: #a7f3d0;
-      --brand: #0f172a;
-      --brand-fg: #ffffff;
-      --blue: #2563eb;
-      --blue-bg: #eff6ff;
-      --blue-border: #bfdbfe;
-      --warn: #b45309;
-      --warn-bg: #fffbeb;
-      --warn-border: #fde68a;
-      --danger: #b91c1c;
-      --danger-bg: #fef2f2;
-      --danger-border: #fecaca;
-      --code-bg: #0f172a;
-      --code-text: #e2e8f0;
-      --ring-track: #e2e8f0;
-      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
-      --shadow-md: 0 8px 28px -8px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04);
-      --radius: 16px;
-      --radius-sm: 10px;
-      --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    }
-
-    [data-theme="dark"] {
-      --bg: #080c14;
-      --bg-glow-1: rgba(16, 185, 129, 0.11);
-      --bg-glow-2: rgba(59, 130, 246, 0.10);
-      --surface: #0f1623;
-      --surface-2: #141d2e;
-      --surface-hover: #1a263c;
-      --border: #1e2b42;
-      --border-strong: #2d3f5e;
-      --border-top: rgba(255, 255, 255, 0.06);
-      --text: #f1f5f9;
-      --text-2: #94a3b8;
-      --text-3: #8a9ab2;
-      --accent: #34d399;
-      --on-accent: #05140f;
-      --accent-bg: rgba(16, 185, 129, 0.13);
-      --accent-border: rgba(52, 211, 153, 0.34);
-      --brand: #f8fafc;
-      --brand-fg: #0b1120;
-      --blue: #60a5fa;
-      --blue-bg: rgba(59, 130, 246, 0.14);
-      --blue-border: rgba(96, 165, 250, 0.34);
-      --warn: #fbbf24;
-      --warn-bg: rgba(251, 191, 36, 0.13);
-      --warn-border: rgba(251, 191, 36, 0.34);
-      --danger: #fa8080;
-      --danger-bg: rgba(248, 113, 113, 0.13);
-      --danger-border: rgba(248, 113, 113, 0.34);
-      --code-bg: #070b12;
-      --code-text: #dbeafe;
-      --ring-track: #1e2b42;
-      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-      --shadow-md: 0 14px 34px -12px rgba(0, 0, 0, 0.55);
-    }
-
-    *, *::before, *::after { box-sizing: border-box; }
-
-    html, body {
-      margin: 0;
-      padding: 0;
-      background-color: var(--bg);
-      background-image:
-        radial-gradient(1000px 480px at 14% -8%, var(--bg-glow-1), transparent 68%),
-        radial-gradient(900px 460px at 86% -6%, var(--bg-glow-2), transparent 68%);
-      background-repeat: no-repeat;
-      color: var(--text);
-      font-family: var(--font-sans);
-      font-size: 15px;
-      line-height: 1.55;
-      -webkit-font-smoothing: antialiased;
-      min-height: 100vh;
-    }
-
-    a { color: inherit; text-decoration: none; }
-    button, input { font: inherit; color: inherit; }
-    svg { display: block; flex-shrink: 0; }
-
-    .wrap {
-      max-width: 1320px;
-      margin: 0 auto;
-      padding: 0 28px;
-    }
-
-    @media (max-width: 640px) {
-      .wrap { padding: 0 16px; }
-    }
-
-    /* Top Nav */
-    .nav {
-      position: sticky;
-      top: 0;
-      z-index: 40;
-      backdrop-filter: blur(14px);
-      background: color-mix(in srgb, var(--bg) 82%, transparent);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .nav-inner {
-      height: 66px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-    }
-
-    .logo {
-      display: inline-flex;
-      align-items: center;
-      gap: 11px;
-      font-weight: 700;
-      font-size: 15.5px;
-      letter-spacing: -0.02em;
-    }
-
-    .logo-mark {
-      width: 32px;
-      height: 32px;
-      border-radius: 9px;
-      background: linear-gradient(135deg, var(--accent), var(--blue));
-      color: #ffffff;
-      display: grid;
-      place-items: center;
-      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28);
-    }
-
-    .nav-right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .lang-switch {
-      display: inline-flex;
-      padding: 3px;
-      border-radius: 9px;
-      background: var(--surface);
-      border: 1px solid var(--border-strong);
-      gap: 2px;
-    }
-
-    .lang-btn {
-      padding: 4px 10px;
-      border: none;
-      border-radius: 6px;
-      background: transparent;
-      color: var(--text-2);
-      font-size: 12.5px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-
-    .lang-btn.active {
-      background: var(--brand);
-      color: var(--brand-fg);
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      padding: 8px 14px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border-strong);
-      background: var(--surface);
-      color: var(--text);
-      font-size: 13.5px;
-      font-weight: 500;
-      cursor: pointer;
-      box-shadow: var(--shadow-sm);
-      transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
-    }
-
-    .btn:hover { background: var(--surface-hover); }
-
-    .btn-primary {
-      background: var(--brand);
-      color: var(--brand-fg);
-      border-color: var(--brand);
-      font-weight: 600;
-    }
-
-    .btn-primary:hover { opacity: 0.92; background: var(--brand); }
-
-    .btn-accent {
-      background: var(--accent-bg);
-      color: var(--accent);
-      border-color: var(--accent-border);
-      font-weight: 600;
-    }
-
-    .btn-accent:hover { filter: brightness(1.06); }
-
-    /* Hero */
-    .hero {
-      padding: 38px 0 26px;
-      display: grid;
-      grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.9fr);
-      gap: 28px;
-      align-items: end;
-    }
-
-    @media (max-width: 960px) {
-      .hero { grid-template-columns: 1fr; }
-    }
-
-    .eyebrow {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 5px 12px;
-      border-radius: 999px;
-      background: var(--accent-bg);
-      border: 1px solid var(--accent-border);
-      color: var(--accent);
-      font-size: 12.5px;
-      font-weight: 600;
-      margin-bottom: 14px;
-    }
-
-    .pulse {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--accent);
-      box-shadow: 0 0 0 4px var(--accent-bg);
-    }
-
-    .hero h1 {
-      margin: 0 0 10px;
-      font-size: clamp(28px, 3.2vw, 38px);
-      font-weight: 800;
-      letter-spacing: -0.035em;
-      line-height: 1.12;
-    }
-
-    .hero p {
-      margin: 0;
-      color: var(--text-2);
-      font-size: 16px;
-      max-width: 660px;
-    }
-
-    .metrics {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 12px;
-    }
-
-    .metric {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-top-color: var(--border-top);
-      border-radius: 14px;
-      padding: 14px 16px;
-      box-shadow: var(--shadow-sm);
-    }
-
-    .metric-val {
-      font-family: var(--font-mono);
-      font-size: 19px;
-      font-weight: 750;
-      letter-spacing: -0.02em;
-      color: var(--text);
-    }
-
-    .metric-lbl {
-      font-size: 12px;
-      color: var(--text-3);
-      margin-top: 3px;
-    }
-
-    /* Mode bar */
-    .mode-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-      flex-wrap: wrap;
-      margin-bottom: 18px;
-    }
-
-    .segmented {
-      display: inline-flex;
-      padding: 4px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      box-shadow: var(--shadow-sm);
-      gap: 4px;
-      flex-wrap: wrap;
-    }
-
-    .seg-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 9px 16px;
-      border: none;
-      border-radius: 9px;
-      background: transparent;
-      color: var(--text-2);
-      font-size: 13.5px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 140ms ease, color 140ms ease;
-    }
-
-    .seg-btn:hover { color: var(--text); }
-
-    .seg-btn.active {
-      background: var(--brand);
-      color: var(--brand-fg);
-    }
-
-    .mode-right {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .sandbox-note {
-      font-size: 12.5px;
-      color: var(--text-3);
-    }
-
-    /* Agent live simulation strip */
-    .sim-strip {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 10px;
-      margin-bottom: 18px;
-    }
-
-    @media (max-width: 820px) {
-      .sim-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-
-    .sim-step {
-      padding: 12px 14px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 13px;
-      color: var(--text-2);
-      transition: border-color 180ms ease, background 180ms ease, color 180ms ease;
-    }
-
-    .sim-step.done {
-      border-color: var(--accent-border);
-      background: var(--accent-bg);
-      color: var(--text);
-    }
-
-    .sim-step.running {
-      border-color: var(--blue-border);
-      background: var(--blue-bg);
-      color: var(--text);
-    }
-
-    .sim-dot {
-      width: 22px;
-      height: 22px;
-      border-radius: 999px;
-      display: grid;
-      place-items: center;
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 700;
-      background: var(--surface-2);
-      border: 1px solid var(--border-strong);
-      flex-shrink: 0;
-    }
-
-    .sim-step.done .sim-dot {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: var(--on-accent);
-    }
-
-    .sim-step.running .sim-dot {
-      background: var(--blue);
-      border-color: var(--blue);
-      color: var(--on-accent);
-    }
-
-    /* Card base */
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-top-color: var(--border-top);
-      border-radius: var(--radius);
-      box-shadow: var(--shadow-md);
-      min-width: 0;
-    }
-
-    /* Filter bar */
-    .filter-card {
-      padding: 18px 20px;
-      margin-bottom: 20px;
-      display: grid;
-      gap: 14px;
-    }
-
-    .filter-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .presets {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .presets-label {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--text-3);
-      margin-right: 4px;
-    }
-
-    .preset-pill {
-      padding: 7px 14px;
-      border-radius: 999px;
-      border: 1px solid var(--border-strong);
-      background: var(--surface-2);
-      color: var(--text-2);
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: all 140ms ease;
-    }
-
-    .preset-pill:hover { border-color: var(--text-3); color: var(--text); }
-
-    .preset-pill.active {
-      background: var(--blue-bg);
-      border-color: var(--blue-border);
-      color: var(--blue);
-      font-weight: 600;
-    }
-
-    .filter-inputs {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 14px;
-      align-items: center;
-    }
-
-    @media (max-width: 780px) {
-      .filter-inputs { grid-template-columns: 1fr; }
-    }
-
-    .kw-box {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 7px;
-      padding: 8px 12px;
-      border-radius: 11px;
-      border: 1px solid var(--border-strong);
-      background: var(--surface-2);
-      min-height: 46px;
-    }
-
-    .kw-box:focus-within {
-      border-color: var(--blue);
-      background: var(--surface);
-    }
-
-    .kw-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 3px 9px;
-      border-radius: 7px;
-      background: var(--surface);
-      border: 1px solid var(--border-strong);
-      font-family: var(--font-mono);
-      font-size: 12.5px;
-      font-weight: 500;
-    }
-
-    .kw-chip button {
-      border: none;
-      background: none;
-      color: var(--text-3);
-      cursor: pointer;
-      padding: 0;
-      font-size: 14px;
-      line-height: 1;
-    }
-
-    .kw-chip button:hover { color: var(--danger); }
-
-    .kw-input {
-      flex: 1;
-      min-width: 170px;
-      border: none;
-      outline: none;
-      background: transparent;
-      font-size: 13.5px;
-    }
-
-    .toggle {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 13.5px;
-      font-weight: 500;
-      color: var(--text-2);
-      cursor: pointer;
-      user-select: none;
-      white-space: nowrap;
-    }
-
-    /* Main Split */
-    .split {
-      display: grid;
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
-      gap: 22px;
-      align-items: start;
-    }
-
-    .split > * { min-width: 0; }
-
-    @media (max-width: 980px) {
-      .split { grid-template-columns: 1fr; }
-    }
-
-    .job-list {
-      display: grid;
-      gap: 12px;
-      min-width: 0;
-    }
-
-    .job-card {
-      padding: 18px 20px;
-      border-radius: var(--radius);
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-top-color: var(--border-top);
-      box-shadow: var(--shadow-sm);
-      cursor: pointer;
-      transition: border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
-      min-width: 0;
-    }
-
-    .job-card:hover {
-      border-color: var(--border-strong);
-      box-shadow: var(--shadow-md);
-      transform: translateY(-1px);
-    }
-
-    .job-card.selected {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px var(--accent-bg), var(--shadow-md);
-    }
-
-    .job-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-    }
-
-    .job-main { min-width: 0; flex: 1; }
-
-    .job-title {
-      margin: 0;
-      font-size: 16.5px;
-      font-weight: 700;
-      letter-spacing: -0.015em;
-      color: var(--text);
-    }
-
-    .job-meta {
-      margin-top: 5px;
-      font-size: 13.5px;
-      color: var(--text-2);
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .ring-wrap {
-      position: relative;
-      width: 56px;
-      height: 56px;
-      flex-shrink: 0;
-      display: grid;
-      place-items: center;
-    }
-
-    .ring-wrap svg {
-      transform: rotate(-90deg);
-    }
-
-    .ring-text {
-      position: absolute;
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      font-size: 13px;
-      font-weight: 750;
-    }
-
-    .tag-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      align-items: center;
-      margin-top: 14px;
-    }
-
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 3px 9px;
-      border-radius: 7px;
-      font-size: 12px;
-      font-weight: 600;
-      font-family: var(--font-mono);
-      flex-shrink: 0;
-      white-space: nowrap;
-    }
-
-    .badge.hit { background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent-border); }
-    .badge.miss { background: var(--surface-2); color: var(--text-3); border: 1px solid var(--border); }
-    .badge.remote { background: var(--blue-bg); color: var(--blue); border: 1px solid var(--blue-border); font-family: var(--font-sans); }
-    .badge.onsite { background: var(--surface-2); color: var(--text-3); border: 1px solid var(--border); font-family: var(--font-sans); }
-    .badge.danger { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-border); }
-
-    /* Sticky Detail Card */
-    .detail-card {
-      position: sticky;
-      top: 84px;
-      max-height: calc(100vh - 100px);
-      overflow-y: auto;
-      padding: 24px 26px;
-    }
-
-    .detail-head {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 16px;
-      padding-bottom: 16px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 16px;
-    }
-
-    .detail-title {
-      margin: 0 0 5px;
-      font-size: 20px;
-      font-weight: 750;
-      letter-spacing: -0.02em;
-    }
-
-    .sub-tabs {
-      display: inline-flex;
-      padding: 3px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      gap: 4px;
-      margin-bottom: 16px;
-    }
-
-    .sub-tab {
-      padding: 6px 13px;
-      border-radius: 7px;
-      border: none;
-      background: transparent;
-      color: var(--text-2);
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .sub-tab.active {
-      background: var(--brand);
-      color: var(--brand-fg);
-    }
-
-    .section-label {
-      font-size: 11.5px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--text-3);
-      margin: 18px 0 8px;
-    }
-
-    .bullets {
-      margin: 0;
-      padding-left: 18px;
-      display: grid;
-      gap: 9px;
-      color: var(--text-2);
-      font-size: 14.5px;
-    }
-
-    .bullets mark {
-      background: var(--accent-bg);
-      color: var(--accent);
-      font-weight: 600;
-      padding: 1px 0;
-      border-radius: 3px;
-      box-decoration-break: clone;
-    }
-
-    .code-block {
-      margin: 0;
-      padding: 14px 16px;
-      border-radius: 11px;
-      background: var(--code-bg);
-      color: var(--code-text);
-      font-family: var(--font-mono);
-      font-size: 12.5px;
-      line-height: 1.55;
-      max-width: 100%;
-      overflow-x: auto;
-      max-height: 360px;
-      overflow-y: auto;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-
-    /* Role breakdown: profile hint + ad links */
-    .profile-hint {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px 12px;
-      flex-wrap: wrap;
-      padding: 11px 14px;
-      border-radius: 11px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-    }
-
-    .profile-hint {
-      margin-bottom: 12px;
-      border-color: var(--blue-border);
-      background: var(--blue-bg);
-      font-size: 13.5px;
-    }
-
-    .profile-hint > span { flex: 1 1 220px; min-width: 0; }
-
-    .ad-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-
-    .data-status {
-      display: flex;
-      align-items: center;
-      gap: 6px 10px;
-      flex-wrap: wrap;
-      margin-top: 18px;
-      padding: 9px 14px;
-      border-radius: 11px;
-      border: 1px solid var(--accent-border);
-      background: var(--accent-bg);
-      font-size: 13px;
-      color: var(--text);
-    }
-
-    .data-status.warn { border-color: var(--warn-border); background: var(--warn-bg); }
-    .data-status.warn .pulse { background: var(--warn); box-shadow: none; }
-    .data-status.danger { border-color: var(--danger-border); background: var(--danger-bg); }
-    .data-status.danger .pulse { background: var(--danger); box-shadow: none; }
-
-    .empty-note { padding: 18px 20px; color: var(--text-2); font-size: 14px; }
-
-    .btn-small { padding: 6px 11px; font-size: 12.5px; }
-
-    #view-guard { scroll-margin-top: 84px; }
-
-    /* Security Guard View — ZERO OVERFLOW */
-    .guard-layout {
-      display: grid;
-      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-      gap: 22px;
-      align-items: start;
-    }
-
-    .guard-layout > * { min-width: 0; }
-
-    @media (max-width: 980px) {
-      .guard-layout { grid-template-columns: 1fr; }
-    }
-
-    .pad-card {
-      padding: 24px 26px;
-      min-width: 0;
-      overflow: hidden;
-    }
-
-    .url-row {
-      display: flex;
-      gap: 10px;
-      margin-bottom: 16px;
-      min-width: 0;
-    }
-
-    .url-input {
-      flex: 1;
-      min-width: 0;
-      padding: 10px 14px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border-strong);
-      background: var(--surface-2);
-      font-family: var(--font-mono);
-      font-size: 13px;
-      outline: none;
-    }
-
-    .url-input:focus { border-color: var(--blue); background: var(--surface); }
-
-    .verdict {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-      padding: 14px 16px;
-      border-radius: 11px;
-      margin-bottom: 14px;
-      font-weight: 650;
-      font-size: 14.5px;
-    }
-
-    .verdict.ok { background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent-border); }
-    .verdict.danger { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-border); }
-
-    .trace-list, .vector-list {
-      display: grid;
-      gap: 9px;
-      min-width: 0;
-    }
-
-    .trace-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-      padding: 11px 14px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      font-size: 13.5px;
-      min-width: 0;
-    }
-
-    .vector-btn {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      width: 100%;
-      max-width: 100%;
-      min-width: 0;
-      padding: 11px 14px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      cursor: pointer;
-      text-align: left;
-      transition: border-color 120ms ease, background 120ms ease;
-    }
-
-    .vector-btn:hover { background: var(--surface-hover); border-color: var(--border-strong); }
-
-    .vector-url {
-      flex: 1;
-      min-width: 0;
-      font-family: var(--font-mono);
-      font-size: 12.5px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      color: var(--text);
-    }
-
-    /* Architecture Pipeline */
-    .pipeline {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 14px;
-      margin-bottom: 20px;
-    }
-
-    @media (max-width: 960px) {
-      .pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-
-    @media (max-width: 560px) {
-      .pipeline { grid-template-columns: 1fr; }
-    }
-
-    .pipe-card {
-      padding: 20px 22px;
-      position: relative;
-    }
-
-    .pipe-step {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 4px 10px;
-      border-radius: 8px;
-      background: var(--blue-bg);
-      color: var(--blue);
-      font-family: var(--font-mono);
-      font-size: 12px;
-      font-weight: 700;
-      margin-bottom: 12px;
-    }
-
-    .pipe-card h3 {
-      margin: 0 0 7px;
-      font-size: 16.5px;
-      font-weight: 700;
-    }
-
-    .pipe-card p {
-      margin: 0;
-      font-size: 14px;
-      color: var(--text-2);
-    }
-
-    .trace-row .badge {
-      flex-shrink: 1;
-      min-width: 0;
-      white-space: normal;
-      overflow-wrap: anywhere;
-    }
-
-    code { overflow-wrap: anywhere; }
-
-    /* User-typed keywords can be any length. */
-    .kw-chip, .tag-row .badge {
-      max-width: 100%;
-      min-width: 0;
-      flex-shrink: 1;
-      white-space: normal;
-      overflow-wrap: anywhere;
-    }
-
-    :where(a, button, input, .job-card):focus-visible {
-      outline: 2px solid var(--blue);
-      outline-offset: 2px;
-    }
-
-    @media (max-width: 980px) {
-      .detail-card { position: static; max-height: none; }
-    }
-
-    @media (max-width: 640px) {
-      .nav-inner { height: auto; min-height: 60px; padding-top: 10px; padding-bottom: 10px; flex-wrap: wrap; }
-      .nav-right { gap: 6px; }
-      .nav .btn { padding: 6px 10px; font-size: 12.5px; }
-      .lang-btn { padding: 4px 8px; }
-      .metrics { gap: 8px; }
-      .metric { padding: 12px 10px; }
-      .metric-val { font-size: 15px; white-space: nowrap; }
-      .segmented { display: grid; width: 100%; }
-      .seg-btn { justify-content: center; }
-      .pad-card, .detail-card { padding: 20px 16px; }
-      .url-row { flex-wrap: wrap; }
-      .url-input { flex-basis: 100%; }
-      .url-row .btn { width: 100%; }
-      .profile-hint .btn, .ad-actions .btn { width: 100%; }
-      .vector-btn { flex-direction: column; align-items: flex-start; gap: 7px; }
-      .vector-url { flex: none; width: 100%; white-space: normal; overflow-wrap: anywhere; }
-    }
-
-    /* Nav stays on one row on phones: the logo keeps its mark, the name is visually hidden. */
-    @media (max-width: 480px) {
-      .nav-inner { flex-wrap: nowrap; }
-      .nav-right { flex-wrap: nowrap; }
-      .logo-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-      .gh-long { display: none; }
-    }
-
-    .hidden { display: none !important; }
-
-    .footer {
-      margin-top: 44px;
-      padding: 20px 0 36px;
-      border-top: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-      font-size: 13px;
-      color: var(--text-3);
-    }
-  </style>
+  <meta name="description" content="Avatud lähtekoodiga read-only MCP server Eesti IT-tööpakkumiste otsimiseks, deterministlikuks hindamiseks ja SSRF-kaitseks.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230f172a'/%3E%3Ccircle cx='12' cy='12' r='7' fill='none' stroke='%2334d399' stroke-width='2'/%3E%3Cpath d='M12 12l5-5' stroke='%2334d399' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='12' r='2' fill='%2334d399'/%3E%3C/svg%3E">
+  <script src="./theme.js"></script>
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
   <header class="nav">
     <div class="wrap nav-inner">
-      <div class="logo">
-        <span class="logo-mark" aria-hidden="true">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 12 18 6"/><circle cx="12" cy="12" r="2.5"/></svg>
-        </span>
-        <span class="logo-name">job-radar-mcp</span>
+      <div class="nav-left">
+        <a class="logo" href="./">
+          <span class="logo-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 12 18 6"/><circle cx="12" cy="12" r="2.2"/></svg>
+          </span>
+          <span class="logo-name">job-radar-mcp</span>
+        </a>
+        <div class="status-pill" id="data-status" role="status">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="data-status-text">Laen kuulutusi…</span>
+        </div>
       </div>
+
       <div class="nav-right">
         <div class="lang-switch" role="group" aria-label="Keel" data-i18n-aria="ariaLang">
           <button class="lang-btn active" data-lang="et" type="button">ET</button>
           <button class="lang-btn" data-lang="en" type="button">EN</button>
         </div>
         <button class="btn" id="theme-toggle" type="button"></button>
-        <a class="btn btn-primary" href="https://github.com/hmikita/job-radar-mcp" target="_blank" rel="noopener">
-          <span>GitHub<span class="gh-long" data-i18n="githubBtn"> kood</span></span> ↗
+        <a class="btn btn-primary" href="https://github.com/hmikita/job-radar-mcp" target="_blank" rel="noopener noreferrer">
+          <span>GitHub<span class="gh-long" data-i18n="githubBtn"> repo</span></span> ↗
         </a>
       </div>
     </div>
   </header>
 
   <main class="wrap">
-    <div class="data-status" id="data-status" role="status"><span class="pulse" aria-hidden="true"></span> <span id="data-status-text">Laen kuulutusi…</span></div>
-
     <section class="hero">
       <div>
-        <div class="eyebrow"><span class="pulse"></span> <span data-i18n="eyebrow">Avatud lähtekoodiga MCP server · Python 3.12+ · MIT</span></div>
-        <h1 data-i18n="heroTitle">Turvaline tööradar AI-agentidele</h1>
-        <p data-i18n="heroSub">Read-only MCP tööriist, mis laseb Claude'il või igal teisel AI-agendil otsida Eesti IT-tööpakkumisi, hinnata sobivust reeglipõhise koodiga ja blokeerida kahtlased lingid enne võrgupäringut.</p>
+        <h1 data-i18n="heroTitle">Turvaline, ainult lugemiseks mõeldud tööradar AI-agentidele</h1>
+        <p data-i18n="heroSub">Avatud lähtekoodiga MCP server (Python 3.12+, MIT), mis lubab AI-agendil otsida Eesti IT-tööpakkumisi cvkeskus.ee-st, skoorida sobivust puhta reeglipõhise koodiga ja blokeerida SSRF-päringud enne ühenduse avamist.</p>
       </div>
       <div class="metrics">
         <div class="metric">
-          <div class="metric-val">111 / 111</div>
-          <div class="metric-lbl" data-i18n="mTests">Offline automaattesti</div>
+          <div class="metric-val" id="metric-tests">129 / 129</div>
+          <div class="metric-lbl" data-i18n="mTests">Offline testi (CI)</div>
         </div>
         <div class="metric">
           <div class="metric-val">1 req/s</div>
@@ -1088,62 +56,74 @@
         </div>
         <div class="metric">
           <div class="metric-val">0 LLM</div>
-          <div class="metric-lbl" data-i18n="mZero">Skoorib puhas kood</div>
+          <div class="metric-lbl" data-i18n="mZero">Deterministlik kood</div>
         </div>
       </div>
     </section>
 
     <div class="mode-bar">
-      <div class="segmented" role="tablist" aria-label="Demo vaated" data-i18n-aria="ariaTabs">
-        <button class="seg-btn active" role="tab" aria-selected="true" data-tab="rank">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <span data-i18n="tabMatch">Sobivuse hindaja</span>
+      <div class="segmented" role="tablist" aria-label="Vaated" data-i18n-aria="ariaTabs">
+        <button class="seg-btn active" role="tab" aria-selected="true" data-tab="rank" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span data-i18n="tabMatch">Elavad kuulutused</span>
         </button>
-        <button class="seg-btn" role="tab" aria-selected="false" data-tab="guard">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <button class="seg-btn" role="tab" aria-selected="false" data-tab="custom" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          <span data-i18n="tabCustom">Testi oma tekstiga</span>
+        </button>
+        <button class="seg-btn" role="tab" aria-selected="false" data-tab="guard" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           <span data-i18n="tabGuard">Turvakaitse (SSRF)</span>
         </button>
-        <button class="seg-btn" role="tab" aria-selected="false" data-tab="arch">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3"/><path d="M13 15h4"/></svg>
-          <span data-i18n="tabArch">Kuidas töötab &amp; paigaldus</span>
+        <button class="seg-btn" role="tab" aria-selected="false" data-tab="arch" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3"/><path d="M13 15h4"/></svg>
+          <span data-i18n="tabArch">Paigaldus &amp; MCP</span>
         </button>
       </div>
-      <div class="mode-right">
-        <button class="btn btn-accent" id="sim-btn" type="button">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-          <span data-i18n="simBtn">Simuleeri agendi päring</span>
-        </button>
-      </div>
+      <div class="mode-meta" id="mode-meta"></div>
     </div>
 
-    <!-- LIVE AGENT TRACE STRIP -->
-    <div class="sim-strip" id="sim-strip">
-      <div class="sim-step done" data-sim="0"><span class="sim-dot">1</span><span data-i18n="sim1">search_jobs("it")</span></div>
-      <div class="sim-step done" data-sim="1"><span class="sim-dot">2</span><span data-i18n="sim2">Domeenilukk + 1 req/s</span></div>
-      <div class="sim-step done" data-sim="2"><span class="sim-dot">3</span><span data-i18n="sim3">JSON-LD &amp; punktide eraldus</span></div>
-      <div class="sim-step done" data-sim="3"><span class="sim-dot">4</span><span data-i18n="sim4">Pingerida valmis</span></div>
-    </div>
-
-    <!-- VIEW 1: JOB MATCHER -->
+    <!-- VIEW 1: LIVE JOB MATCHER -->
     <section id="view-rank">
       <div class="card filter-card">
         <div class="filter-top">
           <div class="presets">
-            <span class="presets-label" data-i18n="tryProfile">Vali profiil:</span>
-            <button class="preset-pill active" data-preset="ai" data-i18n="presetAi">AI-agendid &amp; töövood</button>
-            <button class="preset-pill" data-preset="ecom" data-i18n="presetEcom">AI juht &amp; automatiseerimine</button>
-            <button class="preset-pill" data-preset="dotnet" data-i18n="presetDotnet">.NET / C# &amp; pilv</button>
+            <span class="presets-label" data-i18n="tryProfile">Profiil:</span>
+            <button class="preset-pill active" data-preset="ai" type="button" data-i18n="presetAi">AI &amp; agentid</button>
+            <button class="preset-pill" data-preset="backend" type="button" data-i18n="presetBackend">Backend &amp; pilv</button>
+            <button class="preset-pill" data-preset="devops" type="button" data-i18n="presetDevops">DevOps &amp; turve</button>
+            <button class="preset-pill" data-preset="fullstack" type="button" data-i18n="presetFullstack">Full-stack &amp; veeb</button>
           </div>
-          <button class="btn" id="reset-btn" type="button" data-i18n="resetBtn">Algseis</button>
+          <div class="filter-actions">
+            <button class="btn btn-sm" id="share-btn" type="button" data-i18n="shareBtn">Kopeeri profiili link</button>
+            <button class="btn btn-sm btn-ghost" id="clear-btn" type="button" data-i18n="clearBtn">Tühjenda</button>
+            <button class="btn btn-sm" id="reset-btn" type="button" data-i18n="resetBtn">Algseis</button>
+          </div>
         </div>
-        <div class="filter-inputs">
-          <div class="kw-box" id="kw-box">
-            <input class="kw-input" id="kw-input" type="text" aria-label="Lisa märksõna" data-i18n-aria="ariaKeyword">
+
+        <div class="filter-row">
+          <div class="kw-entry">
+            <div class="kw-box" id="kw-box">
+              <input class="kw-input" id="kw-input" type="text" aria-label="Lisa oma oskus või kleebi nimekiri" data-i18n-aria="ariaKeyword">
+            </div>
+            <button class="btn btn-accent" id="kw-add" type="button" data-i18n="addKw">+ Lisa</button>
           </div>
-          <label class="toggle">
-            <input type="checkbox" id="remote-only">
-            <span data-i18n="remoteOnly">Ainult kaugtöö võimalusega</span>
-          </label>
+          <div class="filter-controls">
+            <label class="toggle">
+              <input type="checkbox" id="remote-only">
+              <span data-i18n="remoteOnly">Ainult kaugtöö</span>
+            </label>
+            <select class="select-sm" id="sort-by" aria-label="Järjestus" data-i18n-aria="ariaSort">
+              <option value="score" data-i18n="sortScore">Sobivus %</option>
+              <option value="posted" data-i18n="sortPosted">Uuemad ees</option>
+              <option value="salary" data-i18n="sortSalary">Palgaga ees</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="filter-hint">
+          <span data-i18n="pasteHint">Vihje: kleebi komadega eraldatud oskused otse lahtrisse (nt <code>Python, SQL, Docker, AWS</code>) — sama skoorija töötab mõlemas vaates.</span>
+          <span id="match-count"></span>
         </div>
       </div>
 
@@ -1152,43 +132,44 @@
 
         <aside class="card detail-card hidden" id="detail-card" aria-label="Rolli ülevaade" data-i18n-aria="ariaDetail">
           <div class="detail-head">
-            <div style="min-width:0;">
+            <div class="detail-head-main">
               <h2 class="detail-title" id="d-title"></h2>
               <div class="job-meta" id="d-meta"></div>
             </div>
             <div id="d-ring"></div>
           </div>
 
-          <div class="sub-tabs">
-            <button class="sub-tab active" data-sub="overview" type="button" data-i18n="subOverview">Rollivaade</button>
-            <button class="sub-tab" data-sub="wire" type="button" data-i18n="subWire">MCP JSON</button>
+          <div class="detail-bar">
+            <div class="sub-tabs">
+              <button class="sub-tab active" data-sub="overview" type="button" data-i18n="subOverview">Rollivaade</button>
+              <button class="sub-tab" data-sub="wire" type="button" data-i18n="subWire">MCP JSON</button>
+            </div>
+            <div class="ad-actions">
+              <a class="btn btn-sm btn-primary" id="d-link" target="_blank" rel="noopener noreferrer" data-i18n="openAd">Ava kuulutus CV Keskuses ↗</a>
+              <button class="btn btn-sm btn-accent" id="d-url-test" type="button" data-i18n="testInGuard">Testi SSRF-filtris →</button>
+            </div>
           </div>
 
           <div id="sub-overview">
             <div class="profile-hint hidden" id="d-hint">
               <span id="d-hint-text"></span>
-              <button class="btn btn-small" id="d-hint-btn" type="button"></button>
+              <button class="btn btn-sm" id="d-hint-btn" type="button"></button>
             </div>
 
-            <div class="ad-actions">
-              <a class="btn btn-small btn-primary" id="d-link" target="_blank" rel="noopener noreferrer" data-i18n="openAd">Ava kuulutus CV Keskuses ↗</a>
-              <button class="btn btn-small btn-accent" id="d-url-test" type="button" data-i18n="testInGuard">Testi turvafiltris →</button>
-            </div>
-
-            <div class="section-label" data-i18n="lblHits">Kattuvad oskused</div>
-            <div class="tag-row" id="d-hits" style="margin-top:0;"></div>
+            <div class="section-label first" data-i18n="lblHits">Kattuvad oskused</div>
+            <div class="tag-row mt-0" id="d-hits"></div>
 
             <div class="section-label" data-i18n="lblMisses">Kuulutuses mainimata</div>
-            <div class="tag-row" id="d-misses" style="margin-top:0;"></div>
+            <div class="tag-row mt-0" id="d-misses"></div>
 
             <div class="section-label" data-i18n="lblBullets">Punktid kuulutusest (job_details)</div>
             <ul class="bullets" id="d-bullets"></ul>
           </div>
 
           <div id="sub-wire" class="hidden">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-              <span class="section-label" style="margin:0">tools/call → rank_jobs</span>
-              <button class="btn" id="copy-wire" type="button" style="padding:5px 10px;font-size:12px;" data-i18n="copyJson">Kopeeri JSON</button>
+            <div class="code-head">
+              <span class="section-label first">tools/call → rank_jobs</span>
+              <button class="btn btn-sm" id="copy-wire" type="button" data-i18n="copyJson">Kopeeri JSON</button>
             </div>
             <pre class="code-block" id="wire-json"></pre>
           </div>
@@ -1196,12 +177,55 @@
       </div>
     </section>
 
-    <!-- VIEW 2: SECURITY GUARD -->
+    <!-- VIEW 2: CUSTOM AD SANDBOX -->
+    <section id="view-custom" class="hidden">
+      <div class="custom-layout">
+        <div class="card pad-card">
+          <div class="code-head">
+            <h2 class="detail-title" data-i18n="customTitle">Testi oma kuulutuse või CV tekstiga</h2>
+            <button class="btn btn-sm" id="custom-sample-btn" type="button" data-i18n="customSampleBtn">Laadi näide</button>
+          </div>
+          <p class="card-sub" data-i18n="customDesc">Kleebi siia ükskõik milline töökuulutus (LinkedIn, CV.ee, CV Keskus) ja muuda oma märksõnu ülal või all. Skoor arvutatakse täpselt sama deterministliku loogikaga nagu Pythoni MCP serveris.</p>
+
+          <label class="section-label first" for="custom-skills" data-i18n="customSkillsLbl">Sinu oskused (komaga eraldatud)</label>
+          <input class="url-input" id="custom-skills" type="text">
+
+          <label class="section-label" for="custom-text" data-i18n="customTextLbl">Kuulutuse tekst</label>
+          <textarea class="custom-textarea" id="custom-text"></textarea>
+
+          <div class="filter-hint mt-12">
+            <span class="privacy-note" data-i18n="customPrivacy">100% sinu brauseris · midagi ei saadeta serverisse</span>
+            <button class="btn btn-sm btn-ghost" id="custom-clear-btn" type="button" data-i18n="clearBtn">Tühjenda</button>
+          </div>
+        </div>
+
+        <div class="card pad-card">
+          <div class="detail-head">
+            <div class="detail-head-main">
+              <h3 class="detail-title" data-i18n="customResultTitle">Deterministlik sobivustulemus</h3>
+              <div class="job-meta" id="custom-meta"></div>
+            </div>
+            <div id="custom-ring"></div>
+          </div>
+
+          <div class="section-label first" data-i18n="lblHits">Kattuvad oskused</div>
+          <div class="tag-row mt-0" id="custom-hits"></div>
+
+          <div class="section-label" data-i18n="lblMisses">Kuulutuses mainimata</div>
+          <div class="tag-row mt-0" id="custom-misses"></div>
+
+          <div class="section-label" data-i18n="customPreviewLbl">Esile tõstetud tabamused</div>
+          <div class="custom-preview" id="custom-preview"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: SECURITY GUARD -->
     <section id="view-guard" class="hidden">
       <div class="guard-layout">
         <div class="card pad-card">
-          <h2 class="detail-title" style="margin-bottom:6px;" data-i18n="guardTitle">Testi turvafiltrit ja SSRF-kaitset</h2>
-          <p style="margin:0 0 18px;color:var(--text-2);font-size:14.5px;" data-i18n="guardDesc">Iga AI-agendi saadetud URL läbib range kontrolli enne, kui server üldse võrku ühendub. Võõrad domeenid ja HTTP-allakäigud lükatakse tagasi puhta veana.</p>
+          <h2 class="detail-title" data-i18n="guardTitle">Testi domeenilukku ja SSRF-kaitset</h2>
+          <p class="card-sub" data-i18n="guardDesc">Iga AI-agendi saadetud URL parsitakse rangelt enne võrgupäringut: lubatud on ainult https://www.cvkeskus.ee, ilma portide, userinfo, reavahetuste ja kaustatee läbimiseta.</p>
 
           <form class="url-row" id="guard-form">
             <input class="url-input" id="guard-url" type="text" value="https://evil.example.com/x-1234567" aria-label="URL">
@@ -1220,918 +244,73 @@
         </div>
 
         <div class="card pad-card">
-          <h3 style="margin:0 0 6px;font-size:17px;font-weight:700;" data-i18n="vectorsTitle">Ühe klõpsu ründetestid</h3>
-          <p style="margin:0 0 16px;color:var(--text-2);font-size:14px;" data-i18n="vectorsDesc">Rünnakumustrid, mida kontrollib ka fail <code>tests/test_job_radar.py</code> (lisaks üks lubatud näidis):</p>
+          <h3 class="card-h3" data-i18n="vectorsTitle">Ühe klõpsu ründetestid</h3>
+          <p class="card-sub" data-i18n="vectorsDesc">Samad ründemustrid on kaetud failis tests/test_job_radar.py (lisaks üks päris lubatud kuulutus):</p>
           <div class="vector-list" id="vector-list"></div>
         </div>
       </div>
     </section>
 
-    <!-- VIEW 3: ARCHITECTURE -->
+    <!-- VIEW 4: ARCHITECTURE & INSTALL -->
     <section id="view-arch" class="hidden">
       <div class="pipeline">
         <div class="card pipe-card">
-          <div class="pipe-step" data-i18n="a1Step">01 · AINULT LUGEMINE</div>
+          <div class="pipe-step" data-i18n="a1Step">01 · READ-ONLY</div>
           <h3 data-i18n="a1Title">Ainult lugemisõigus</h3>
-          <p data-i18n="a1Desc">Kõik 4 tööriista kannavad <code>read_only_hint=True</code> märget. Ainult GET-päringud — ei mingeid küpsiseid, sisselogimist ega isikuandmete saatmist.</p>
+          <p data-i18n="a1Desc">Kõik 4 MCP tööriista kannavad read_only_hint=True märget. Ainult GET-päringud — ei küpsiseid, sisselogimist ega isikuandmete saatmist.</p>
         </div>
         <div class="card pipe-card">
-          <div class="pipe-step" data-i18n="a2Step">02 · LUBATUD LOEND</div>
-          <h3 data-i18n="a2Title">Range domeenilukk</h3>
-          <p data-i18n="a2Desc">Lubatud on ainult <code>https://www.cvkeskus.ee</code>. Oma <code>_AllowlistRedirectHandler</code> peatab suunamised võõrale domeenile enne ühenduse avamist.</p>
+          <div class="pipe-step" data-i18n="a2Step">02 · ALLOWLIST</div>
+          <h3 data-i18n="a2Title">Range SSRF-kaitse</h3>
+          <p data-i18n="a2Desc">urlsplit() kontrollib protokolli, täpset hosti, porte, userinfo'd ja kaustateed. _AllowlistRedirectHandler blokeerib võõrale hosti suunamise enne ühendust.</p>
         </div>
         <div class="card pipe-card">
           <div class="pipe-step" data-i18n="a3Step">03 · DETERMINISTLIK</div>
           <h3 data-i18n="a3Title">Täpne koodipõhine skoor</h3>
-          <p data-i18n="a3Desc"><code>C</code> ei kattu <code>C#</code>-ga, <code>.NET</code> ei kattu <code>ASP.NET</code>-ga ning pikemad tüved tunnevad ära ka eesti käänded (<code>automat</code> → <code>automatiseerimine</code>).</p>
+          <p data-i18n="a3Desc">C ei kattu C#-ga, .NET ei kattu ASP.NET-ga ning pikemad tüved leiavad ka eesti käänded (automat → automatiseerimine). Sama kood töötab Pythonis ja JS-is.</p>
         </div>
         <div class="card pipe-card">
-          <div class="pipe-step" data-i18n="a4Step">04 · TESTITUD</div>
-          <h3 data-i18n="a4Title">111 testi ja kiirusepiir</h3>
-          <p data-i18n="a4Desc">Lõimekindel 1 päring/sek piirang, 15-minutiline vahemälu, 2 MB mahupiir ja 111 offline testi, mis jooksevad GitHub Actionsis ~0,5 sekundiga.</p>
+          <div class="pipe-step" data-i18n="a4Step">04 · CI &amp; SNAPSHOT</div>
+          <h3 data-i18n="a4Title">Testid ja igapäevane uuendus</h3>
+          <p data-i18n="a4Desc">Lõimekindel 1 req/s piirang, 15m vahemälu, 2 MB limiit, offline pytest + JS/Python pariteeditestid ja igapäevane fail-safe GitHub Actions uuendus.</p>
         </div>
       </div>
 
-      <div class="card pad-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
-          <h3 style="margin:0;font-size:17px;font-weight:700;" data-i18n="installTitle">Käivita oma arvutis (Claude Code)</h3>
-          <button class="btn" id="copy-install" type="button" data-i18n="copyCmd">Kopeeri käsud</button>
-        </div>
-        <pre class="code-block" id="install-code">git clone https://github.com/hmikita/job-radar-mcp.git
+      <div class="install-grid">
+        <div class="card pad-card">
+          <div class="code-head">
+            <h3 class="card-h3" data-i18n="installCodeTitle">Käivita Claude Code'is (või lokaalselt)</h3>
+            <button class="btn btn-sm" id="copy-install" type="button" data-i18n="copyCmd">Kopeeri</button>
+          </div>
+          <pre class="code-block" id="install-code">git clone https://github.com/hmikita/job-radar-mcp.git
 cd job-radar-mcp
 python3 -m venv .venv &amp;&amp; .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest -q
 claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
+        </div>
+
+        <div class="card pad-card">
+          <div class="code-head">
+            <h3 class="card-h3" data-i18n="installDesktopTitle">Claude Desktop / Cursor MCP config</h3>
+            <button class="btn btn-sm" id="copy-desktop" type="button" data-i18n="copyCmd">Kopeeri</button>
+          </div>
+          <pre class="code-block" id="desktop-code">{
+  "mcpServers": {
+    "job-radar": {
+      "command": "/path/to/job-radar-mcp/.venv/bin/job-radar-mcp"
+    }
+  }
+}</pre>
+        </div>
       </div>
     </section>
 
     <footer class="footer">
-      <span data-i18n="footerLeft">Autor: Hendri Mikita · MIT litsents · Kuulutused: cvkeskus.ee igapäevane hetktõmmis · Ei ole seotud cvkeskus.ee-ga</span>
-      <a href="https://github.com/hmikita/job-radar-mcp" target="_blank" rel="noopener">github.com/hmikita/job-radar-mcp ↗</a>
+      <span data-i18n="footerLeft">Autor: Hendri Mikita · MIT litsents · Andmed: igapäevane cvkeskus.ee hetktõmmis · Ei ole seotud cvkeskus.ee-ga</span>
+      <a href="https://github.com/hmikita/job-radar-mcp" target="_blank" rel="noopener noreferrer">github.com/hmikita/job-radar-mcp ↗</a>
     </footer>
   </main>
 
-  <script>
-    "use strict";
-
-    // Ported from job_radar.py. Python's \w and \d are Unicode-aware and its $ also allows one final newline,
-    // while JavaScript's are not, so the patterns spell this out.
-    const BASE = "https://www.cvkeskus.ee";
-    const LISTING_URL = /^https:\/\/www\.cvkeskus\.ee\/[a-z0-9-]+-(\p{Nd}{7})(?=\n?$)/u;
-    const WORD = "\\p{L}\\p{N}_";
-
-    const I18N = {
-      et: {
-        docTitle: "job-radar-mcp — Turvaline MCP server AI-agentidele",
-        docDesc: "Interaktiivne ET/EN demo: read-only MCP server Eesti IT-tööpakkumiste otsimiseks ja hindamiseks range SSRF-kaitse ja 111 automaattestiga.",
-        ariaLang: "Keel",
-        ariaKeyword: "Lisa märksõna",
-        ariaDetail: "Rolli ülevaade",
-        ariaRemove: "Eemalda",
-        ariaTabs: "Demo vaated",
-        guardNoSample: "Aadress läbib filtri. Selle kuulutuse andmeid hetktõmmises pole (demo ise cvkeskus.ee-le päringuid ei tee).",
-        statusLoading: "Laen kuulutusi…",
-        statusUpdated: (time, source, count) => `Värskendatud: ${time} (Eesti aeg) · Allikas: ${source} · Kuulutusi: ${count}`,
-        statusStale: "Hetktõmmis on üle 48 tunni vana",
-        statusFile: "Kohalik varukoopia (file://), ei uuene",
-        statusError: "Kuulutuste hetktõmmist ei õnnestunud laadida.",
-        noJobs: "Selle filtriga kuulutusi pole.",
-        openAd: "Ava kuulutus CV Keskuses ↗",
-        noSalary: "Palk märkimata",
-        posted: "Lisatud",
-        validThrough: "Kehtib kuni",
-        expired: "Aegunud",
-        guardVectorValid: "Lubatud kuulutus",
-        a1Step: "01 · AINULT LUGEMINE",
-        a2Step: "02 · LUBATUD LOEND",
-        a3Step: "03 · DETERMINISTLIK",
-        a4Step: "04 · TESTITUD",
-        githubBtn: " kood",
-        themeLight: "Hele vaade",
-        themeDark: "Tume vaade",
-        eyebrow: "Avatud lähtekoodiga MCP server · Python 3.12+ · MIT",
-        heroTitle: "Turvaline tööradar AI-agentidele",
-        heroSub: "Read-only MCP tööriist, mis laseb Claude'il või igal teisel AI-agendil otsida Eesti IT-tööpakkumisi, hinnata sobivust reeglipõhise koodiga ja blokeerida kahtlased lingid enne võrgupäringut.",
-        mTests: "Offline automaattesti",
-        mRate: "Piirang + 15m vahemälu",
-        mZero: "Skoorib puhas kood",
-        tabMatch: "Sobivuse hindaja",
-        tabGuard: "Turvakaitse (SSRF)",
-        tabArch: "Kuidas töötab & paigaldus",
-        simBtn: "Simuleeri agendi päring",
-        sim1: "search_jobs(\"it\")",
-        sim2: "Domeenilukk + 1 req/s",
-        sim3: "JSON-LD & punktide eraldus",
-        sim4: "Pingerida valmis",
-        tryProfile: "Vali profiil:",
-        presetAi: "AI-agendid & töövood",
-        presetEcom: "AI juht & automatiseerimine",
-        presetDotnet: ".NET / C# & pilv",
-        resetBtn: "Algseis",
-        kwPlaceholder: "Lisa märksõna + Enter (nt C#, .NET, AI, automat)...",
-        remoteOnly: "Ainult kaugtöö võimalusega",
-        remoteYes: "Kaugtöö võimalik",
-        remoteNo: "Kaugtööd pole mainitud",
-        noHits: "Kattuvaid märksõnu pole",
-        subOverview: "Rollivaade",
-        subWire: "MCP JSON",
-        lblHits: "Kattuvad oskused",
-        lblMisses: "Kuulutuses mainimata",
-        lblBullets: "Punktid kuulutusest (job_details)",
-        fullMatch: "100% kattuvus",
-        testInGuard: "Testi turvafiltris →",
-        hintText: (name, score) => `Proovi teist profiili: „${name}“ annab selle rolli skooriks ${score}%.`,
-        hintBtn: "Vaheta profiili",
-        none: "Puudub",
-        copyJson: "Kopeeri JSON",
-        copied: "Kopeeritud",
-        guardTitle: "Testi turvafiltrit ja SSRF-kaitset",
-        guardDesc: "Iga AI-agendi saadetud URL läbib range kontrolli enne, kui server üldse võrku ühendub. Võõrad domeenid ja HTTP-allakäigud lükatakse tagasi puhta veana.",
-        testUrl: "Testi",
-        verdictOk: "LUBATUD — Turvaline päring lubatud domeenile",
-        verdictBlock: "BLOKEERITUD — Tagastati puhas ToolError",
-        mcpResp: "Tagastatud MCP vastus",
-        vectorsTitle: "Ühe klõpsu ründetestid",
-        vectorsDesc: "Rünnakumustrid, mida kontrollib ka fail <code>tests/test_job_radar.py</code> (lisaks üks lubatud näidis):",
-        gStep1: "1. Protokoll & domeenilukk",
-        gStep1Ok: "https://www.cvkeskus.ee/",
-        gStep1Fail: "Peatatud enne võrguühendust",
-        gStep2: "2. Kuulutuse URL-i muster",
-        gStep2Ok: "Sobib <slug>-<7 numbrit>",
-        gStep2Trav: "Kaustatee läbimine keelatud",
-        gStep2Query: "Päringuparameetrid keelatud",
-        gStep2Fail: "Vale URL-i kuju",
-        gStep3: "3. Suunamiste (redirect) kaitse",
-        gStep3Ok: "Võõrale domeenile suunamine blokeeritud",
-        gStep3Fail: "Peatatud juba sisendfiltris",
-        pass: "OK",
-        block: "BLOKK",
-        a1Title: "Ainult lugemisõigus",
-        a1Desc: "Kõik 4 tööriista kannavad <code>read_only_hint=True</code> märget. Ainult GET-päringud — ei mingeid küpsiseid, sisselogimist ega isikuandmete saatmist.",
-        a2Title: "Range domeenilukk",
-        a2Desc: "Lubatud on ainult <code>https://www.cvkeskus.ee</code>. Oma <code>_AllowlistRedirectHandler</code> peatab suunamised võõrale domeenile enne ühenduse avamist.",
-        a3Title: "Täpne koodipõhine skoor",
-        a3Desc: "<code>C</code> ei kattu <code>C#</code>-ga, <code>.NET</code> ei kattu <code>ASP.NET</code>-ga ning pikemad tüved tunnevad ära ka eesti käänded (<code>automat</code> → <code>automatiseerimine</code>).",
-        a4Title: "111 testi ja kiirusepiir",
-        a4Desc: "Lõimekindel 1 päring/sek piirang, 15-minutiline vahemälu, 2 MB mahupiir ja 111 offline testi, mis jooksevad GitHub Actionsis ~0,5 sekundiga.",
-        installTitle: "Käivita oma arvutis (Claude Code)",
-        copyCmd: "Kopeeri käsud",
-        footerLeft: "Autor: Hendri Mikita · MIT litsents · Kuulutused: cvkeskus.ee igapäevane hetktõmmis · Ei ole seotud cvkeskus.ee-ga"
-      },
-      en: {
-        docTitle: "job-radar-mcp — Safe MCP Server for AI Agents",
-        docDesc: "Interactive ET/EN demo: a read-only MCP server that searches and scores Estonian IT job ads, with a strict SSRF guard and 111 automated tests.",
-        ariaLang: "Language",
-        ariaKeyword: "Add keyword",
-        ariaDetail: "Role breakdown",
-        ariaRemove: "Remove",
-        ariaTabs: "Demo views",
-        guardNoSample: "The URL passes the guard. This ad is not in the snapshot (the demo itself sends no requests to cvkeskus.ee).",
-        statusLoading: "Loading ads…",
-        statusUpdated: (time, source, count) => `Updated: ${time} (Estonian time) · Source: ${source} · Ads: ${count}`,
-        statusStale: "The snapshot is more than 48 hours old",
-        statusFile: "Local backup copy (file://), not refreshed",
-        statusError: "Could not load the job snapshot.",
-        noJobs: "No ads match this filter.",
-        openAd: "Open the ad on CV Keskus ↗",
-        noSalary: "Salary not listed",
-        posted: "Posted",
-        validThrough: "Valid until",
-        expired: "Expired",
-        guardVectorValid: "Valid allowlisted ad",
-        a1Step: "01 · READ-ONLY",
-        a2Step: "02 · ALLOWLIST",
-        a3Step: "03 · DETERMINISTIC",
-        a4Step: "04 · VERIFIED",
-        githubBtn: " Code",
-        themeLight: "Light Mode",
-        themeDark: "Dark Mode",
-        eyebrow: "Open-Source MCP Server · Python 3.12+ · MIT",
-        heroTitle: "Safe, Read-Only Job Radar for AI Agents",
-        heroSub: "A read-only MCP tool that lets Claude or any AI agent search Estonian IT listings, score matches deterministically in pure code, and block off-host URLs before opening a socket.",
-        mTests: "Offline pytest suite",
-        mRate: "Rate cap + 15m cache",
-        mZero: "Pure code scoring",
-        tabMatch: "Job Matcher",
-        tabGuard: "Security Guard (SSRF)",
-        tabArch: "Architecture & Install",
-        simBtn: "Simulate Agent Call",
-        sim1: "search_jobs(\"it\")",
-        sim2: "Allowlist + 1 req/s cap",
-        sim3: "JSON-LD & bullet parsing",
-        sim4: "Ranked results ready",
-        tryProfile: "Select profile:",
-        presetAi: "AI Agents & Workflows",
-        presetEcom: "AI Tech Lead & Automation",
-        presetDotnet: ".NET / C# & Cloud",
-        resetBtn: "Reset",
-        kwPlaceholder: "Add keyword + Enter (try C#, .NET, AI, automat)...",
-        remoteOnly: "Remote possible only",
-        remoteYes: "Remote possible",
-        remoteNo: "Remote not mentioned",
-        noHits: "No matched keywords",
-        subOverview: "Role Breakdown",
-        subWire: "MCP JSON",
-        lblHits: "Matched skills",
-        lblMisses: "Not mentioned in ad",
-        lblBullets: "Extracted ad bullets (job_details)",
-        fullMatch: "100% profile match",
-        testInGuard: "Test in SSRF Guard →",
-        hintText: (name, score) => `Try another profile: “${name}” scores this role ${score}%.`,
-        hintBtn: "Switch profile",
-        none: "None",
-        copyJson: "Copy JSON",
-        copied: "Copied",
-        guardTitle: "Test the SSRF & Host Allowlist Guard",
-        guardDesc: "Every URL sent by an AI agent is validated strictly before any network call is made. External hosts and HTTP downgrades return a clean ToolError.",
-        testUrl: "Test URL",
-        verdictOk: "ALLOWED — Safe request to allowlisted host",
-        verdictBlock: "BLOCKED — Clean ToolError returned",
-        mcpResp: "Returned MCP Response",
-        vectorsTitle: "One-Click Attack Vectors",
-        vectorsDesc: "Attack patterns also covered in <code>tests/test_job_radar.py</code> (plus one allowed sample):",
-        gStep1: "1. Scheme & Host Allowlist",
-        gStep1Ok: "https://www.cvkeskus.ee/",
-        gStep1Fail: "Blocked before socket open",
-        gStep2: "2. Strict Listing URL Regex",
-        gStep2Ok: "Matched <slug>-<7 digits>",
-        gStep2Trav: "Path traversal blocked",
-        gStep2Query: "Query params blocked",
-        gStep2Fail: "Invalid URL format",
-        gStep3: "3. Redirect Guard",
-        gStep3Ok: "Off-host 3xx & HTTP downgrade refused",
-        gStep3Fail: "Short-circuited by input guard",
-        pass: "PASS",
-        block: "BLOCK",
-        a1Title: "Read-Only by Contract",
-        a1Desc: "All 4 tools declare <code>read_only_hint=True</code>. GET only — zero cookies, zero login, zero personal data ever leaves your machine.",
-        a2Title: "Zero-SSRF Allowlist",
-        a2Desc: "Only <code>https://www.cvkeskus.ee</code> is reachable. Custom <code>_AllowlistRedirectHandler</code> stops off-host redirects before opening a socket.",
-        a3Title: "Deterministic Scoring",
-        a3Desc: "<code>C</code> never matches <code>C#</code>, <code>.NET</code> never matches <code>ASP.NET</code>, and longer stems match Estonian inflections (<code>automat</code> → <code>automatiseerimine</code>).",
-        a4Title: "111 Tests & Rate Cap",
-        a4Desc: "Thread-safe 1 req/s rate limit, 15-minute cache, 2 MB response cap, and 111 offline pytest cases running in ~0.5s on GitHub Actions.",
-        installTitle: "Run Locally (Claude Code)",
-        copyCmd: "Copy Commands",
-        footerLeft: "Built by Hendri Mikita · MIT License · Ads: daily cvkeskus.ee snapshot · Not affiliated with cvkeskus.ee"
-      }
-    };
-
-    // Used only when the page is opened from disk (file://), where browsers block fetch() of local files.
-    // A shortened copy of real ads; the published page always reads jobs_snapshot.json.
-    const FILE_FALLBACK = {
-      "updated_at": "2026-12-01T09:44:47Z",
-      "source": "cvkeskus.ee",
-      "jobs": [
-        {
-          "url": "https://www.cvkeskus.ee/ai-agentide-arendaja-ja-implementeerija-tallinnas-kindlustusest-kindlustusmaakler-ou-1066842",
-          "title": "AI-AGENTIDE ARENDAJA JA IMPLEMENTEERIJA",
-          "company": "KindlustusEst Kindlustusmaakler OÜ",
-          "posted": "2026-11-26",
-          "valid_through": "2026-12-14",
-          "employment_type": "FULL_TIME",
-          "salary": null,
-          "remote_possible": true,
-          "bullet_points": [
-            "Katsetad uut ja jälgid, mis mujal maailmas toimub, proovid uusi tööriistu esimeste seas , oled valmis eksperimenteerima ja testid kiiresti uusi ideid.",
-            "Leiad järgmised kohad, kus AI-st kõige rohkem kasu on . Keskendud tegevustele, kus AI aitab päriselt aega ja raha säästa ning käsitööd vähendada.",
-            "Mõtled välja strateegilised AI workflow lahendused alates sellest, mis andmeid ja süsteeme agent kasutab, kuni selleni, kus peab jääma human in the loop.",
-            "Viid AI agentic lahendused kasutusse , hoiad neid töös ja jälgid, kuidas agendid toimivad. Täiustad lahendusi koos inimestega, kes neid igapäevaselt kasutavad .",
-            "Sul on ette näidata päriselt kasutusele võetud AI-lahendusi. Oled ehitanud ja juurutanud toimivaid AI agentic lahendusi ja workflow protsesse. Praktikas, mitte teoorias.",
-            "Sul on tehniline taust ehk tunned API-sid, MCP-d ja erinevaid integratsioone ning oled kasutanud suuremaid LLM- lahendusi reaalsete äriprobleemide lahendamiseks.",
-            "Oled loomult early adopter , kes oma töös asjad lõpuni viib. Katsetad uusi lahendusi esimeste seas, oled valmis eksperimenteerima ja julged eeldusi kahtluse alla seada. Samas oskad heast ideest mõistliku ajaga toimiva lahenduse teha.",
-            "Oled meeskonnamängija ja töötad hea meelega koos arendajate ja juhtkonnaga. Suudad selgitada ka keerulisi tehnilisi teemasid."
-          ],
-          "slug": "ai-agentide-arendaja-ja-implementeerija-tallinnas-kindlustusest-kindlustusmaakler-ou-1066842"
-        },
-        {
-          "url": "https://www.cvkeskus.ee/senior-mlai-platform-engineer-tallinnas-bolt-technology-ou-1067035",
-          "title": "Senior ML/AI Platform Engineer",
-          "company": "Bolt Technology OÜ",
-          "posted": "2026-11-28",
-          "valid_through": "2026-12-28",
-          "employment_type": "FULL_TIME",
-          "salary": null,
-          "remote_possible": true,
-          "bullet_points": [
-            "Design, build and optimise components of the Core AI Platform across MLOps, data and GenAI layers.",
-            "Evolve the AI Gateway’s ecosystem: reliability, cost governance and value add",
-            "Tune and optimize life services and infrastructure to reach best cost/performance - Kubernetes, vLLM and AWS",
-            "Extend and scale our in-house Feature Store, which serves billions of data points in real time.",
-            "Support internal users and turn their problems into reusable, scalable solutions.",
-            "Raise the product and technical quality bar, and set direction for the platform.",
-            "You are a senior engineer with 5+ years in software engineering, including 2+ in ML, MLOps or AI infrastructure.",
-            "You are able to work independently on company-level, collaborating with stakeholders across organisation"
-          ],
-          "slug": "senior-mlai-platform-engineer-tallinnas-bolt-technology-ou-1067035"
-        },
-        {
-          "url": "https://www.cvkeskus.ee/devops-insener-tallinnas-eesti-rahvusringhaaling-1066851",
-          "title": "DevOps-insener",
-          "company": "Eesti Rahvusringhääling",
-          "posted": "2026-11-26",
-          "valid_through": "2026-12-18",
-          "employment_type": "FULL_TIME",
-          "salary": null,
-          "remote_possible": false,
-          "bullet_points": [
-            "arendus- ja tootmiskeskkondade loomine, haldamine ja täiustamine;",
-            "Kubernetes-keskkondade haldamine ja arendamine nii ERR-i on-premises keskkonnas kui ka pilves;",
-            "konteineriseeritud rakenduste juurutamine ja käitamine;",
-            "CI/CD-protsesside arendamine ja automatiseerimine;",
-            "AWS-is töötavate teenuste haldamine ja arendamine;",
-            "teenuste monitooringu, logimise, häireteavituste ja töökindluse arendamine;",
-            "arenduses ja tootmises tekkivate infrastruktuuriprobleemide lahendamine;",
-            "intsidentide analüüs ja nende juurpõhjuste kõrvaldamine;"
-          ],
-          "slug": "devops-insener-tallinnas-eesti-rahvusringhaaling-1066851"
-        }
-      ]
-    };
-
-    // Same fields as the Job TypedDict returned by job_details.
-    const JOB_FIELDS = ["url", "title", "company", "posted", "valid_through", "employment_type", "salary", "remote_possible", "bullet_points"];
-
-    function toolResult(job) {
-      return Object.fromEntries(JOB_FIELDS.map((f) => [f, job[f]]));
-    }
-
-    // The snapshot is third-party text: keep only ads with a real cvkeskus.ee URL and force every field's type.
-    function readSnapshot(data) {
-      const text = (v) => (typeof v === "string" ? v : "");
-      const jobs = (Array.isArray(data?.jobs) ? data.jobs : [])
-        .filter((j) => j && typeof j.url === "string" && !j.url.includes("\n") && LISTING_URL.test(j.url) && text(j.title))
-        .map((j) => ({
-          url: j.url,
-          slug: j.url.slice(BASE.length + 1),
-          title: text(j.title),
-          company: text(j.company),
-          posted: text(j.posted),
-          valid_through: text(j.valid_through),
-          employment_type: j.employment_type ?? "",
-          salary: text(j.salary) || null,
-          remote_possible: j.remote_possible === true,
-          bullet_points: (Array.isArray(j.bullet_points) ? j.bullet_points : []).filter((b) => typeof b === "string")
-        }));
-      const updated = new Date(text(data?.updated_at));
-      if (!jobs.length || Number.isNaN(updated.getTime())) throw new Error("invalid snapshot");
-      return { jobs, updated };
-    }
-
-    // Dates in the snapshot are Estonian calendar dates; sv-SE formats as YYYY-MM-DD HH:MM.
-    function tallinnTime(date) {
-      return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Tallinn", dateStyle: "short", timeStyle: "short" }).format(date);
-    }
-
-    function isExpired(job) {
-      return job.valid_through !== "" && job.valid_through < tallinnTime(new Date()).slice(0, 10);
-    }
-
-    const PRESETS = {
-      ai: ["AI", "agent", "MCP", "API", "workflow", "integrat", "automat", "arhitekt"],
-      ecom: ["AI", "Python", "API", "automat", "arhitekt", "Node.js", "SQL"],
-      dotnet: ["C#", ".NET", "API", "SQL", "CI/CD", "Docker"]
-    };
-
-    const PRESET_LABELS = { ai: "presetAi", ecom: "presetEcom", dotnet: "presetDotnet" };
-
-    // Suggest a preset only when it scores this role clearly better than the current profile does.
-    function betterPreset(job, currentScore) {
-      const best = Object.keys(PRESETS)
-        .map((key) => ({ key, score: scoreJob(job, PRESETS[key]).score }))
-        .sort((a, b) => b.score - a.score)[0];
-      return best.score >= 50 && best.score - currentScore >= 25 ? best : null;
-    }
-
-    const GUARD_VECTORS = [
-      { url: "https://evil.example.com/x-1234567", et: "Võõras domeen (SSRF)", en: "External host (SSRF)" },
-      { url: "http://www.cvkeskus.ee/ai-arendaja-1066842", et: "HTTP allakäik", en: "HTTP downgrade" },
-      { url: "https://www.cvkeskus.ee.evil.com/ai-arendaja-1066842", et: "Alamdomeeni pettus", en: "Subdomain spoof" },
-      { url: "https://www.cvkeskus.ee@evil.com/ai-arendaja-1066842", et: "Userinfo möödahiil", en: "Userinfo bypass" },
-      { url: "https://www.cvkeskus.ee/../etc/passwd-1066842", et: "Kaustatee läbimine", en: "Path traversal" },
-      { url: "https://www.cvkeskus.ee/ai-arendaja-1066842?redirect=https://evil.com", et: "Query suunamine", en: "Query redirect" }
-    ];
-
-    // The attack patterns, plus one real ad from the snapshot as the allowed sample.
-    function guardVectors() {
-      if (!JOBS.length) return GUARD_VECTORS;
-      return [...GUARD_VECTORS, { url: JOBS[0].url, et: I18N.et.guardVectorValid, en: I18N.en.guardVectorValid }];
-    }
-
-    // Exact port of job_radar.py:_contains()
-    function escapeRegex(s) {
-      return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    }
-
-    function buildKeywordRegex(keyword, flags = "u") {
-      const word = keyword.toLowerCase().trim();
-      if (!word) return null;
-      let pattern = `(?<![${WORD}])${escapeRegex(word)}`;
-      if (new RegExp(`[^${WORD}\\s-]`, "u").test(word)) {
-        pattern += `(?![${WORD}])`;
-      } else if ([...word].length <= 3) {
-        pattern += `(?![${WORD}#+])`;
-      }
-      return new RegExp(pattern, flags);
-    }
-
-    // _contains(): the haystack is already lowercased, so no case-insensitive flag.
-    function containsKeyword(haystack, keyword) {
-      const rx = buildKeywordRegex(keyword);
-      return rx ? rx.test(haystack) : false;
-    }
-
-    // Python's round() sends exact halves to the even number (12.5 -> 12), Math.round() does not.
-    function roundHalfEven(x) {
-      const r = Math.round(x);
-      return r - x === 0.5 && r % 2 !== 0 ? r - 1 : r;
-    }
-
-    function scoreJob(job, keywords) {
-      const haystack = [job.title, ...job.bullet_points].join(" ").toLowerCase();
-      const hits = keywords.filter((k) => containsKeyword(haystack, k));
-      const misses = keywords.filter((k) => !hits.includes(k));
-      const score = roundHalfEven((100 * hits.length) / Math.max(keywords.length, 1));
-      return { url: job.url, title: job.title, company: job.company, score, hits, misses };
-    }
-
-    function evaluateGuard(url, lang = "et") {
-      const t = I18N[lang] || I18N.et;
-      // No trim(): job_details checks the URL exactly as it receives it.
-      const startsBase = url.startsWith(BASE + "/");
-      const allowed = LISTING_URL.test(url);
-      const hasTraversal = url.includes("..");
-      const hasQuery = url.includes("?");
-      const snapshot = JOBS.find((j) => j.url === url);
-
-      const steps = [
-        { name: t.gStep1, ok: startsBase, detail: startsBase ? t.gStep1Ok : t.gStep1Fail },
-        { name: t.gStep2, ok: allowed, detail: allowed ? t.gStep2Ok : (hasTraversal ? t.gStep2Trav : hasQuery ? t.gStep2Query : t.gStep2Fail) },
-        { name: t.gStep3, ok: allowed, detail: allowed ? t.gStep3Ok : t.gStep3Fail }
-      ];
-
-      const response = allowed
-        ? (snapshot
-            ? { isError: false, structuredContent: toolResult(snapshot) }
-            : { demo_note: t.guardNoSample })
-        : {
-            isError: true,
-            content: [{ type: "text", text: "Error executing tool job_details: url must look like https://www.cvkeskus.ee/<slug>-<7 digit id>" }]
-          };
-
-      return { allowed, steps, response };
-    }
-
-    // State
-    function readStored(key) {
-      try { return localStorage.getItem("job-radar:" + key); } catch (e) { return null; }
-    }
-
-    function store(key, value) {
-      try { localStorage.setItem("job-radar:" + key, value); } catch (e) {}
-    }
-
-    // Language priority: ?lang= in the URL, then the saved choice, then Estonian.
-    const isLang = (v) => v === "et" || v === "en";
-    const urlLang = new URLSearchParams(window.location.search).get("lang");
-    let lang = [urlLang, readStored("lang")].find(isLang) || "et";
-    let keywords = [...PRESETS.ai];
-    let JOBS = [];
-    let selectedSlug = null;
-    // state: "loading", "live", "file" (local backup copy) or "error"
-    let dataInfo = { state: "loading", updated: null };
-    let lastWireText = "";
-
-    const kwBox = document.getElementById("kw-box");
-    const kwInput = document.getElementById("kw-input");
-    const remoteOnly = document.getElementById("remote-only");
-    const jobListEl = document.getElementById("job-list");
-
-    function escapeHtml(s) {
-      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    }
-
-    function highlightText(text, hits) {
-      const spans = [];
-      for (const kw of hits) {
-        const globalRx = buildKeywordRegex(kw, "giu");
-        if (!globalRx) continue;
-        let m;
-        while ((m = globalRx.exec(text)) !== null) {
-          if (m[0].length === 0) break;
-          spans.push([m.index, m.index + m[0].length]);
-        }
-      }
-      if (!spans.length) return escapeHtml(text);
-      spans.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
-      const merged = [spans[0]];
-      for (let i = 1; i < spans.length; i++) {
-        const last = merged[merged.length - 1];
-        if (spans[i][0] <= last[1]) last[1] = Math.max(last[1], spans[i][1]);
-        else merged.push(spans[i]);
-      }
-      let out = "";
-      let cursor = 0;
-      for (const [start, end] of merged) {
-        out += escapeHtml(text.slice(cursor, start));
-        out += `<mark>${escapeHtml(text.slice(start, end))}</mark>`;
-        cursor = end;
-      }
-      out += escapeHtml(text.slice(cursor));
-      return out;
-    }
-
-    function ringSvg(score) {
-      const r = 22;
-      const c = 2 * Math.PI * r;
-      const offset = c * (1 - score / 100);
-      const color = score >= 60 ? "var(--accent)" : score >= 30 ? "var(--warn)" : "var(--text-3)";
-      return `
-        <div class="ring-wrap" aria-label="${score}%">
-          <svg width="56" height="56" viewBox="0 0 56 56">
-            <circle cx="28" cy="28" r="${r}" fill="none" stroke="var(--ring-track)" stroke-width="5"></circle>
-            <circle cx="28" cy="28" r="${r}" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round"
-              stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"></circle>
-          </svg>
-          <span class="ring-text" style="color:${color}">${score}%</span>
-        </div>`;
-    }
-
-    function applyLang() {
-      const t = I18N[lang];
-      document.documentElement.lang = lang;
-      document.title = t.docTitle;
-      document.querySelector('meta[name="description"]').content = t.docDesc;
-      document.querySelectorAll("[data-i18n-aria]").forEach((el) => el.setAttribute("aria-label", t[el.dataset.i18nAria]));
-      document.querySelectorAll("[data-lang]").forEach((b) => b.classList.toggle("active", b.dataset.lang === lang));
-      document.querySelectorAll("[data-i18n]").forEach((el) => {
-        const key = el.dataset.i18n;
-        if (t[key] !== undefined) el.innerHTML = t[key];
-      });
-      kwInput.placeholder = t.kwPlaceholder;
-      renderStatus();
-      updateThemeButton();
-      renderVectors();
-      renderKeywords();
-      renderRanker();
-      renderGuard(document.getElementById("guard-url").value);
-    }
-
-    function renderStatus() {
-      const t = I18N[lang];
-      const el = document.getElementById("data-status");
-      let text = dataInfo.state === "error" ? t.statusError : t.statusLoading;
-      let tone = dataInfo.state === "error" ? "danger" : "";
-      if (dataInfo.updated) {
-        text = t.statusUpdated(tallinnTime(dataInfo.updated), "cvkeskus.ee", JOBS.length);
-        const note = dataInfo.state === "file" ? t.statusFile
-          : Date.now() - dataInfo.updated.getTime() > 48 * 3600 * 1000 ? t.statusStale : "";
-        if (note) {
-          text += ` · ${note}`;
-          tone = "warn";
-        }
-      }
-      el.className = "data-status" + (tone ? " " + tone : "");
-      document.getElementById("data-status-text").textContent = text;
-    }
-
-    function updateThemeButton() {
-      const t = I18N[lang];
-      const isDark = document.documentElement.dataset.theme === "dark";
-      document.getElementById("theme-toggle").textContent = isDark ? t.themeLight : t.themeDark;
-    }
-
-    function renderKeywords() {
-      kwBox.querySelectorAll(".kw-chip").forEach((el) => el.remove());
-      keywords.forEach((kw) => {
-        const chip = document.createElement("span");
-        chip.className = "kw-chip";
-        chip.innerHTML = `${escapeHtml(kw)}<button type="button" aria-label="${I18N[lang].ariaRemove} ${escapeHtml(kw)}">&times;</button>`;
-        chip.querySelector("button").addEventListener("click", () => {
-          keywords = keywords.filter((k) => k !== kw);
-          renderKeywords();
-          renderRanker();
-        });
-        kwBox.insertBefore(chip, kwInput);
-      });
-    }
-
-    function renderRanker() {
-      const t = I18N[lang];
-      // Ties keep the listing order (stable sort), as in rank_jobs.
-      const ranked = JOBS
-        .map((job) => ({ job, match: scoreJob(job, keywords) }))
-        .sort((a, b) => b.match.score - a.match.score);
-      // "Remote only" filters the card list in this UI; rank_jobs has no such argument.
-      const scored = ranked.filter((s) => !remoteOnly.checked || s.job.remote_possible);
-
-      if (scored.length && !scored.some((s) => s.job.slug === selectedSlug)) {
-        selectedSlug = scored[0].job.slug;
-      }
-
-      jobListEl.innerHTML = "";
-      scored.forEach(({ job, match }) => {
-        const card = document.createElement("article");
-        card.className = "job-card" + (job.slug === selectedSlug ? " selected" : "");
-        card.innerHTML = `
-          <div class="job-row">
-            <div class="job-main">
-              <h3 class="job-title">${escapeHtml(job.title)}</h3>
-              <div class="job-meta">
-                <span>${escapeHtml(job.company)}&nbsp;&middot;</span>
-                <span>${escapeHtml(job.salary || t.noSalary)}</span>
-                ${isExpired(job) ? `<span class="badge danger">${t.expired}</span>` : ""}
-                <span class="badge ${job.remote_possible ? "remote" : "onsite"}">${job.remote_possible ? t.remoteYes : t.remoteNo}</span>
-              </div>
-              <div class="tag-row">
-                ${match.hits.length
-                  ? match.hits.map((h) => `<span class="badge hit">${escapeHtml(h)}</span>`).join("")
-                  : `<span class="badge miss">${t.noHits}</span>`}
-              </div>
-            </div>
-            ${ringSvg(match.score)}
-          </div>
-        `;
-        card.tabIndex = 0;
-        card.dataset.slug = job.slug;
-        const select = () => {
-          selectedSlug = job.slug;
-          renderRanker();
-        };
-        card.addEventListener("click", select);
-        card.addEventListener("keydown", (e) => {
-          if (e.key !== "Enter" && e.key !== " ") return;
-          e.preventDefault();
-          select();
-          jobListEl.querySelector(`[data-slug="${selectedSlug}"]`).focus();
-        });
-        jobListEl.appendChild(card);
-      });
-
-      if (!scored.length && dataInfo.state !== "loading") {
-        const empty = document.createElement("p");
-        empty.className = "card empty-note";
-        empty.textContent = dataInfo.state === "error" ? t.statusError : t.noJobs;
-        jobListEl.appendChild(empty);
-      }
-
-      const active = scored.find((s) => s.job.slug === selectedSlug) || scored[0];
-      document.getElementById("detail-card").classList.toggle("hidden", !active);
-      if (active) {
-        const { job, match } = active;
-        document.getElementById("d-title").textContent = job.title;
-        const dates = [
-          job.posted && `${t.posted}: ${job.posted}`,
-          job.valid_through && `${t.validThrough}: ${job.valid_through}`
-        ].filter(Boolean).join(" · ");
-        document.getElementById("d-meta").innerHTML = `<span>${escapeHtml(job.company)}&nbsp;&middot;</span><span>${escapeHtml(job.salary || t.noSalary)}</span><span style="flex-basis:100%">${escapeHtml(dates)}</span>`;
-        document.getElementById("d-ring").innerHTML = ringSvg(match.score);
-        document.getElementById("d-link").href = job.url;
-        const better = betterPreset(job, match.score);
-        document.getElementById("d-hint").classList.toggle("hidden", !better);
-        if (better) {
-          document.getElementById("d-hint-text").textContent = t.hintText(t[PRESET_LABELS[better.key]], better.score);
-          const hintBtn = document.getElementById("d-hint-btn");
-          hintBtn.textContent = t.hintBtn;
-          hintBtn.dataset.target = better.key;
-        }
-        document.getElementById("d-hits").innerHTML = match.hits.length
-          ? match.hits.map((h) => `<span class="badge hit">+ ${escapeHtml(h)}</span>`).join("")
-          : `<span class="badge miss">${t.none}</span>`;
-        document.getElementById("d-misses").innerHTML = match.misses.length
-          ? match.misses.map((m) => `<span class="badge miss">${escapeHtml(m)}</span>`).join("")
-          : `<span class="badge hit">${t.fullMatch}</span>`;
-        document.getElementById("d-bullets").innerHTML = job.bullet_points
-          .map((b) => `<li>${highlightText(b, match.hits)}</li>`)
-          .join("");
-      }
-
-      const wireObj = {
-        request: {
-          method: "tools/call",
-          params: { name: "rank_jobs", arguments: { category: "it", profile_keywords: keywords, top_n: 5 } }
-        },
-        response: keywords.some((k) => k.trim())
-          ? {
-              isError: false,
-              structuredContent: { matches: ranked.slice(0, 5).map((s) => s.match), scanned: ranked.length, skipped: [] }
-            }
-          : {
-              isError: true,
-              content: [{ type: "text", text: "Error executing tool rank_jobs: profile_keywords must contain at least one non-empty keyword" }]
-            }
-      };
-      lastWireText = JSON.stringify(wireObj, null, 2);
-      document.getElementById("wire-json").textContent = lastWireText;
-    }
-
-    function renderGuard(url) {
-      const t = I18N[lang];
-      const res = evaluateGuard(url, lang);
-      const verdict = document.getElementById("guard-verdict");
-      verdict.className = "verdict " + (res.allowed ? "ok" : "danger");
-      document.getElementById("guard-verdict-text").textContent = res.allowed ? t.verdictOk : t.verdictBlock;
-      const pill = document.getElementById("guard-verdict-pill");
-      pill.textContent = res.allowed ? "isError: false" : "isError: true";
-      pill.className = "badge " + (res.allowed ? "hit" : "danger");
-
-      document.getElementById("guard-trace").innerHTML = res.steps
-        .map((s) => `
-          <div class="trace-row">
-            <strong>${escapeHtml(s.name)}</strong>
-            <span class="badge ${s.ok ? "hit" : "danger"}">${s.ok ? t.pass : t.block} · ${escapeHtml(s.detail)}</span>
-          </div>`)
-        .join("");
-
-      document.getElementById("guard-json").textContent = JSON.stringify(res.response, null, 2);
-    }
-
-    function renderVectors() {
-      const el = document.getElementById("vector-list");
-      el.innerHTML = "";
-      guardVectors().forEach((v) => {
-        const ok = LISTING_URL.test(v.url);
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "vector-btn";
-        btn.innerHTML = `
-          <span class="vector-url" title="${escapeHtml(v.url)}">${escapeHtml(v.url)}</span>
-          <span class="badge ${ok ? "hit" : "danger"}">${escapeHtml(v[lang])}</span>
-        `;
-        btn.addEventListener("click", () => {
-          document.getElementById("guard-url").value = v.url;
-          renderGuard(v.url);
-        });
-        el.appendChild(btn);
-      });
-    }
-
-    // Animated agent simulation
-    let simTimer = null;
-    document.getElementById("sim-btn").addEventListener("click", () => {
-      if (simTimer) clearInterval(simTimer);
-      const steps = [...document.querySelectorAll("[data-sim]")];
-      steps.forEach((s) => s.classList.remove("done", "running"));
-      let idx = 0;
-      const tick = () => {
-        if (idx > 0) {
-          steps[idx - 1].classList.remove("running");
-          steps[idx - 1].classList.add("done");
-        }
-        if (idx < steps.length) {
-          steps[idx].classList.add("running");
-          idx++;
-        } else {
-          clearInterval(simTimer);
-          simTimer = null;
-        }
-      };
-      tick();
-      simTimer = setInterval(tick, 320);
-    });
-
-    // Events
-    document.querySelectorAll("[data-lang]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        lang = btn.dataset.lang;
-        store("lang", lang);
-        // ?lang= wins on load, so keep it in step with the button or a reload would undo the choice.
-        const here = new URL(window.location.href);
-        if (here.searchParams.has("lang")) {
-          here.searchParams.set("lang", lang);
-          history.replaceState(null, "", here);
-        }
-        applyLang();
-      });
-    });
-
-    document.getElementById("theme-toggle").addEventListener("click", () => {
-      const root = document.documentElement;
-      root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
-      store("theme", root.dataset.theme);
-      updateThemeButton();
-    });
-
-    function showTab(target) {
-      document.querySelectorAll("[data-tab]").forEach((b) => {
-        const on = b.dataset.tab === target;
-        b.classList.toggle("active", on);
-        b.setAttribute("aria-selected", String(on));
-      });
-      ["rank", "guard", "arch"].forEach((id) => {
-        document.getElementById("view-" + id).classList.toggle("hidden", id !== target);
-      });
-    }
-
-    document.querySelectorAll("[data-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => showTab(btn.dataset.tab));
-    });
-
-    document.getElementById("d-url-test").addEventListener("click", () => {
-      const url = JOBS.find((j) => j.slug === selectedSlug)?.url;
-      if (!url) return;
-      document.getElementById("guard-url").value = url;
-      renderGuard(url);
-      showTab("guard");
-      // The button is now hidden, so move focus to the checked URL and bring the verdict into view.
-      document.getElementById("guard-url").focus({ preventScroll: true });
-      document.getElementById("view-guard").scrollIntoView({ block: "start" });
-    });
-
-    document.getElementById("d-hint-btn").addEventListener("click", (e) => {
-      document.querySelector(`[data-preset="${e.currentTarget.dataset.target}"]`).click();
-      // The hint disappears after the switch; keep keyboard focus on the same role.
-      jobListEl.querySelector(`[data-slug="${selectedSlug}"]`)?.focus({ preventScroll: true });
-    });
-
-    document.querySelectorAll("[data-sub]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const sub = btn.dataset.sub;
-        document.querySelectorAll("[data-sub]").forEach((b) => b.classList.toggle("active", b.dataset.sub === sub));
-        document.getElementById("sub-overview").classList.toggle("hidden", sub !== "overview");
-        document.getElementById("sub-wire").classList.toggle("hidden", sub !== "wire");
-      });
-    });
-
-    document.querySelectorAll("[data-preset]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll("[data-preset]").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        keywords = [...PRESETS[btn.dataset.preset]];
-        renderKeywords();
-        renderRanker();
-      });
-    });
-
-    kwInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === ",") {
-        e.preventDefault();
-        const val = kwInput.value.trim().replace(/,$/, "");
-        if (val && !keywords.some((k) => k.toLowerCase() === val.toLowerCase())) {
-          keywords.push(val);
-          renderKeywords();
-          renderRanker();
-        }
-        kwInput.value = "";
-      } else if (e.key === "Backspace" && !kwInput.value && keywords.length) {
-        keywords.pop();
-        renderKeywords();
-        renderRanker();
-      }
-    });
-
-    document.getElementById("reset-btn").addEventListener("click", () => {
-      keywords = [...PRESETS.ai];
-      remoteOnly.checked = false;
-      document.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("active", b.dataset.preset === "ai"));
-      renderKeywords();
-      renderRanker();
-    });
-
-    remoteOnly.addEventListener("change", renderRanker);
-
-    document.getElementById("guard-form").addEventListener("submit", (e) => {
-      e.preventDefault();
-      renderGuard(document.getElementById("guard-url").value);
-    });
-
-    document.getElementById("copy-wire").addEventListener("click", (e) => {
-      navigator.clipboard?.writeText(lastWireText);
-      const b = e.currentTarget;
-      b.textContent = I18N[lang].copied;
-      setTimeout(() => { b.textContent = I18N[lang].copyJson; }, 1200);
-    });
-
-    document.getElementById("copy-install").addEventListener("click", (e) => {
-      navigator.clipboard?.writeText(document.getElementById("install-code").textContent);
-      const b = e.currentTarget;
-      b.textContent = I18N[lang].copied;
-      setTimeout(() => { b.textContent = I18N[lang].copyCmd; }, 1200);
-    });
-
-    async function loadJobs() {
-      try {
-        const res = await fetch("./jobs_snapshot.json", { cache: "no-cache" });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const { jobs, updated } = readSnapshot(await res.json());
-        JOBS = jobs;
-        dataInfo = { state: "live", updated };
-      } catch (err) {
-        if (window.location.protocol === "file:") {
-          const { jobs, updated } = readSnapshot(FILE_FALLBACK);
-          JOBS = jobs;
-          dataInfo = { state: "file", updated };
-        } else {
-          console.error(err);
-          dataInfo = { state: "error", updated: null };
-        }
-      }
-      applyLang();
-    }
-
-    // Boot
-    applyLang();
-    loadJobs();
-  </script>
+  <script src="./app.js" defer></script>
 </body>
 </html>

@@ -97,7 +97,7 @@ def test_expiry_uses_the_estonian_date(offline, monkeypatch):
 
 def test_ads_are_ranked_capped_and_limited_per_company(offline, monkeypatch):
     ads = {f"arendaja-suur-{1000100 + i}": _page("Suur OÜ") for i in range(4)}
-    ads |= {f"arendaja-muu{i}-{1000200 + i}": _page(f"Muu{i} OÜ") for i in range(9)}
+    ads |= {f"arendaja-muu{i}-{1000200 + i}": _page(f"Muu{i} OÜ") for i in range(refresh_snapshot.MAX_JOBS + 2)}
     ads["ai-arendaja-tipp-1000300"] = _page("Tipp OÜ")
     ads["klienditeenindaja-pood-1000400"] = _page("Pood OÜ")
     requested = _site(monkeypatch, ads)

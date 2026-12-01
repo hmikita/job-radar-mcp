@@ -34,18 +34,35 @@ def test_parse_listing_real_page():
         "https://evil.example.com/x-1234567",
         "http://www.cvkeskus.ee/ai-arendaja-1066842",
         "https://www.cvkeskus.ee.evil.com/ai-arendaja-1066842",
+        "https://www.cvkeskus.ee@evil.com/ai-arendaja-1066842",
+        "https://www.cvkeskus.ee:8443/ai-arendaja-1066842",
         "https://www.cvkeskus.ee/../etc/passwd-1066842",
+        "https://www.cvkeskus.ee/%2e%2e/etc/passwd-1066842",
         "https://www.cvkeskus.ee/ai-arendaja-1066842?redirect=https://evil.com",
+        "https://www.cvkeskus.ee/ai-arendaja-1066842\n",
+        "https://www.cvkeskus.ee/ai-arendaja-١٢٣٤٥٦٧",
+        "https://www.cvkeskus.ee\\ai-arendaja-1066842",
     ],
 )
 def test_job_details_rejects_non_allowlisted_urls(bad):
-    with pytest.raises(ValueError):
+    with pytest.raises(job_radar.Blocked):
         job_radar.job_details(bad)
 
 
-def test_fetch_blocks_other_hosts():
-    with pytest.raises(ValueError):
-        job_radar._fetch("https://example.com/")
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "https://example.com/",
+        "https://www.cvkeskus.ee:8443/foo",
+        "https://www.cvkeskus.ee@evil.com/foo",
+        "https://www.cvkeskus.ee/foo\r\nX-Injected: 1",
+        "https://www.cvkeskus.ee/%2e%2e/secret",
+        "https://www.cvkeskus.ee\\foo",
+    ],
+)
+def test_fetch_blocks_other_hosts(bad):
+    with pytest.raises(job_radar.Blocked):
+        job_radar._fetch(bad)
 
 
 def test_tools_registered_read_only():
@@ -285,3 +302,36 @@ def test_related_ads_block_does_not_leak_remote_or_salary():
     job = job_radar.parse_listing(page, "https://www.cvkeskus.ee/arendaja-1000001")
     assert job["remote_possible"] is False
     assert job["salary"] is None
+
+
+def test_clean_fixes_inline_tag_punctuation_without_breaking_dotnet():
+    raw = "Oskad <strong>.NET</strong> , C# ja <em>Pythonit</em> ."
+    assert job_radar._clean(raw) == "Oskad .NET, C# ja Pythonit."
+
+
+def test_nav_and_footer_do_not_trigger_remote_false_positive():
+    page = "<nav><a>Kaugtöö</a></nav><main><p>Kontoritöö Tallinnas</p></main><footer>Remote jobs</footer>"
+    assert job_radar.parse_listing(page, "https://www.cvkeskus.ee/arendaja-1000001")["remote_possible"] is False
+
+
+def test_parse_listing_strips_boilerplate_headings_and_reads_jsonld_company_and_salary():
+    page = (
+        '<script type="application/ld+json">{"@type": "JobPosting", "title": "Backend Developer", '
+        '"hiringOrganization": {"@type": "Organization", "name": "Acme OÜ"}, '
+        '"baseSalary": {"currency": "EUR", "value": {"minValue": 4000, "maxValue": 5500}}, '
+        '"description": "<p>Töö kirjeldus</p><p>SINU PEAMISED ÜLESANDED</p>'
+        '<p>Ehitad Pythoni ja SQL teenuseid tootmiskeskkonnas.</p>"}</script>'
+    )
+    job = job_radar.parse_listing(page, "https://www.cvkeskus.ee/backend-1000001")
+    assert job["company"] == "Acme OÜ"
+    assert job["salary"] == "4000 - 5500 €"
+    assert job["bullet_points"] == ["Ehitad Pythoni ja SQL teenuseid tootmiskeskkonnas."]
+
+
+def test_score_deduplicates_keywords_and_match_profile_rejects_empty(offline):
+    job = job_radar.parse_listing(FIXTURE.read_text(encoding="utf-8"), URL)
+    m = job_radar._score(job, ["AI", "ai", "  ", "MCP"])
+    assert m["hits"] == ["AI", "MCP"]
+    assert m["score"] == 100
+    with pytest.raises(job_radar.ToolError):
+        job_radar.match_profile(URL, [" ", ""])

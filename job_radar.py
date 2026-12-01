@@ -1,20 +1,23 @@
 """job-radar: a read-only MCP server that lets an AI agent search Estonian job ads on cvkeskus.ee.
 
 Safety by design:
-- Allowlist: the server only ever fetches https://www.cvkeskus.ee. Ad URLs given by the agent must match a
-  strict pattern, and a redirect off the host is refused before it is followed (no SSRF).
+- Allowlist: the server only ever fetches https://www.cvkeskus.ee. URLs are parsed with urlsplit() to enforce
+  scheme, exact host, no userinfo/port/control chars, and no path traversal; redirects off-host are refused
+  before any socket is opened (no SSRF).
 - Read-only: GET requests only, no cookies, no login, no personal data sent anywhere.
-- Polite: at most one request per second, in-memory cache for 15 minutes, response size cap.
+- Polite: at most one request per second, bounded in-memory cache for 15 minutes, 2 MB response cap.
 """
 
 from __future__ import annotations
 
 import html
 import http.client
+import importlib.metadata
 import json
 import re
 import threading
 import time
+import urllib.parse
 import urllib.request
 from typing import Literal, TypedDict
 
@@ -22,24 +25,46 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-BASE = "https://www.cvkeskus.ee"
+try:
+    __version__ = importlib.metadata.version("job-radar-mcp")
+except importlib.metadata.PackageNotFoundError:
+    __version__ = "0.3.0"
+
+HOST = "www.cvkeskus.ee"
+BASE = f"https://{HOST}"
 CATEGORIES = {
     "it": "toopakkumised-infotehnoloogia-valdkonnas",
     "assisteerimine": "toopakkumised-assisteerimise-administreerimise-valdkonnas",
     "muuk": "toopakkumised-muugi-valdkonnas",
     "logistika": "toopakkumised-transpordi-logistika-valdkonnas",
 }
-LISTING_URL = re.compile(r"^https://www\.cvkeskus\.ee/[a-z0-9-]+-(\d{7})$")
-LISTING_HREF = re.compile(r'href="/([a-z0-9-]+-1\d{6})"')
+# \A and \Z prevent trailing newline bypasses; [0-9] prevents non-ASCII Unicode digits.
+LISTING_URL = re.compile(r"\Ahttps://www\.cvkeskus\.ee/[a-z0-9-]+-[0-9]{7}\Z")
+LISTING_HREF = re.compile(r'href="/([a-z0-9-]+-[0-9]{7})"')
 PAGE_SIZE = 25
 MAX_BYTES = 2_000_000
 CACHE_TTL = 900
 CACHE_MAX_ENTRIES = 200
 MIN_INTERVAL = 1.0
-USER_AGENT = "job-radar-mcp/0.2 (read-only job search tool)"
+MAX_REDIRECTS = 3
+USER_AGENT = f"job-radar-mcp/{__version__} (read-only job search tool)"
 REMOTE_WORDS = re.compile(r"(?<!\w)(?:kaugtöö|kodukontor|remote)", flags=re.I)
 # Heading of the "other ads you may like" block; text after it describes other employers' ads.
 RELATED_ADS_HEADING = "Teistele pakkusid huvi"
+# Standard cvkeskus.ee subheadings that leak into <p>/<br> fallback splitting.
+_BOILERPLATE_HEADINGS = frozenset({
+    "töö kirjeldus",
+    "ootused kandidaadile",
+    "ettevõte pakub",
+    "sinu peamised ülesanded",
+    "peamised ülesanded",
+    "ootame sinult",
+    "kasuks tuleb",
+    "pakume sulle",
+    "job description",
+    "requirements",
+    "we offer",
+})
 
 
 class Blocked(ToolError, ValueError):
@@ -78,13 +103,28 @@ _last_request = 0.0
 _fetch_lock = threading.Lock()  # sync tools run in worker threads; keeps the rate limit and cache consistent
 
 
+def _assert_allowlisted(url: str, *, message: str) -> None:
+    """Reject any URL that is not a clean HTTPS request to HOST (no userinfo, port, traversal, or control chars)."""
+    if not isinstance(url, str) or not url or "\\" in url or any(ord(c) <= 0x20 or ord(c) == 0x7F for c in url):
+        raise Blocked(message)
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" or parts.netloc != HOST or not parts.path.startswith("/"):
+        raise Blocked(message)
+    if ".." in urllib.parse.unquote(parts.path).split("/"):
+        raise Blocked(message)
+
+
 class _AllowlistRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Refuse a redirect that leaves BASE before any request is sent to its target."""
 
+    max_redirections = MAX_REDIRECTS
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not newurl.startswith(BASE + "/"):
+        try:
+            _assert_allowlisted(newurl, message="blocked: redirect left the allowlisted host")
+        except Blocked:
             fp.close()
-            raise Blocked("blocked: redirect left the allowlisted host")
+            raise
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -94,8 +134,7 @@ _opener = urllib.request.build_opener(_AllowlistRedirectHandler)
 def _fetch(url: str) -> str:
     """GET an allowlisted cvkeskus.ee URL with rate limit, cache and size cap."""
     global _last_request
-    if not url.startswith(BASE + "/"):
-        raise Blocked(f"blocked: only {BASE} is allowed")
+    _assert_allowlisted(url, message=f"blocked: only {BASE} is allowed")
     with _fetch_lock:
         hit = _cache.get(url)
         if hit and time.time() - hit[0] < CACHE_TTL:
@@ -121,7 +160,20 @@ def _fetch(url: str) -> str:
 
 def _clean(fragment: str) -> str:
     fragment = re.sub(r"<[^>]+>", " ", fragment)
-    return re.sub(r"\s+", " ", html.unescape(fragment)).strip()
+    text = re.sub(r"\s+", " ", html.unescape(fragment)).strip()
+    # Removing inline tags (e.g. <strong>foo</strong>, bar) leaves spaces before punctuation;
+    # require whitespace or end-of-string after the mark so tokens like ".NET" stay intact.
+    return re.sub(r"\s+([,.;:!?])(?=\s|$)", r"\1", text)
+
+
+def _is_heading_noise(line: str) -> bool:
+    low = line.rstrip(":").strip().casefold()
+    if low in _BOILERPLATE_HEADINGS:
+        return True
+    # Short ALL-CAPS section headers without sentence punctuation (e.g. "TÖÖÜLESANDED")
+    if len(line) <= 45 and line.isupper() and not any(p in line for p in ".!?,;"):
+        return True
+    return False
 
 
 def _job_posting(page: str) -> dict:
@@ -135,7 +187,7 @@ def _job_posting(page: str) -> dict:
             for value in node:
                 yield from walk(value)
 
-    for block in re.findall(r'<script type="application/ld\+json">(.*?)</script>', page, flags=re.S):
+    for block in re.findall(r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', page, flags=re.S | re.I):
         try:
             for posting in walk(json.loads(block)):
                 return posting
@@ -144,33 +196,68 @@ def _job_posting(page: str) -> dict:
     return {}
 
 
+def _format_base_salary(posting: dict) -> str | None:
+    sal = posting.get("baseSalary")
+    if not isinstance(sal, dict):
+        return None
+    val = sal.get("value")
+    if not isinstance(val, dict):
+        return None
+    lo, hi = val.get("minValue"), val.get("maxValue")
+    cur = sal.get("currency", "€")
+    symbol = "€" if str(cur).upper() == "EUR" else str(cur)
+    if lo is not None and hi is not None:
+        return f"{lo} - {hi} {symbol}"
+    if lo is not None:
+        return f"{lo} {symbol}"
+    return None
+
+
 def parse_listing(page: str, url: str) -> Job:
     """Turn a job ad page into structured fields. Pure function, tested offline."""
     posting = _job_posting(page)
-    title = posting.get("title", "")
-    title_tag = re.search(r"<title>(.*?)</title>", page, flags=re.S)
+    title = _clean(str(posting.get("title", "")))
+    title_tag = re.search(r"<title>(.*?)</title>", page, flags=re.S | re.I)
     page_title = _clean(title_tag.group(1)) if title_tag else ""
     page_title = re.sub(r"^CV Keskus (?:tööpakkumine|job ad)\s*", "", page_title)
     page_title = re.sub(r",\s*\d{4}-\d{2}-\d{2}.*$", "", page_title)
     company = page_title[: len(page_title) - len(title)].strip() if title and page_title.upper().endswith(title.upper()) else ""
+    if not company:
+        org = posting.get("hiringOrganization")
+        if isinstance(org, dict) and isinstance(org.get("name"), str):
+            company = _clean(org["name"])
 
     description = posting.get("description", "")
-    items = [_clean(li) for li in re.findall(r"<li[^>]*>(.*?)</li>", description, flags=re.S)]
+    items = [_clean(li) for li in re.findall(r"<li[^>]*>(.*?)</li>", description, flags=re.S | re.I)]
     if not items:
         # Some ads use <br>/<p> lines instead of <li> lists (e.g. Weekend Eesti 1065191).
-        items = [_clean(x) for x in re.split(r"<br\s*/?>|</?p[^>]*>", description, flags=re.I)]
-    # Script and style bodies survive _clean(), and words like "remote" are common in JavaScript.
-    visible = _clean(re.sub(r"<(script|style)\b[^>]*>.*?</\1\s*>", " ", page, flags=re.S | re.I))
-    visible = visible.split(RELATED_ADS_HEADING, 1)[0]
-    salary = re.search(r"(\d[\d ]{2,5}\s?[-–]\s?\d[\d ]{2,5}\s?(?:€|eur|EUR|Eur))", visible)
+        items = [
+            x
+            for x in (_clean(part) for part in re.split(r"<br\s*/?>|</?p[^>]*>", description, flags=re.I))
+            if not _is_heading_noise(x)
+        ]
+    # Strip script/style/nav/footer chrome so JS variables or global nav labels never trigger heuristics.
+    stripped = re.sub(r"<(script|style|nav|footer|noscript)\b[^>]*>.*?</\1\s*>", " ", page, flags=re.S | re.I)
+    visible = _clean(stripped).split(RELATED_ADS_HEADING, 1)[0]
+    salary_text = _format_base_salary(posting)
+    if not salary_text:
+        salary_match = re.search(r"(\d[\d ,]{2,6}\s?[-–]\s?\d[\d ,]{2,6}\s?(?:€|eur|EUR|Eur))", visible)
+        if salary_match:
+            salary_text = salary_match.group(1)
+        else:
+            euro_prefix = re.search(r"(€\s?\d[\d ,]{2,6}\s?[-–]\s?€?\s?\d[\d ,]{2,6})", visible)
+            salary_text = euro_prefix.group(1) if euro_prefix else None
+    emp_type = posting.get("employmentType", "")
+    if isinstance(emp_type, list):
+        emp_type = ", ".join(str(x) for x in emp_type)
     return {
         "url": url,
         "title": title,
         "company": company,
-        "posted": posting.get("datePosted", "")[:10],
-        "valid_through": posting.get("validThrough", "")[:10],
-        "employment_type": posting.get("employmentType", ""),
-        "salary": salary.group(1) if salary else None,
+        "posted": str(posting.get("datePosted", ""))[:10],
+        "valid_through": str(posting.get("validThrough", ""))[:10],
+        "employment_type": str(emp_type),
+        "salary": salary_text,
         "remote_possible": bool(REMOTE_WORDS.search(visible)) or "kodukontor" in url,
         "bullet_points": [i for i in items if 10 < len(i) < 400][:30],
     }
@@ -193,11 +280,27 @@ def _contains(haystack: str, keyword: str) -> bool:
     return re.search(pattern, haystack) is not None
 
 
+def _normalize_keywords(profile_keywords: list[str]) -> list[str]:
+    """Drop blank keywords and case-insensitive duplicates while preserving original order."""
+    seen: set[str] = set()
+    clean: list[str] = []
+    for kw in profile_keywords:
+        stripped = kw.strip()
+        if not stripped:
+            continue
+        key = stripped.casefold()
+        if key not in seen:
+            seen.add(key)
+            clean.append(stripped)
+    return clean
+
+
 def _score(job: Job, profile_keywords: list[str]) -> Match:
+    unique_kw = _normalize_keywords(profile_keywords)
     haystack = " ".join([job["title"], *job["bullet_points"]]).lower()
-    hits = [k for k in profile_keywords if _contains(haystack, k)]
-    misses = [k for k in profile_keywords if k not in hits]
-    score = round(100 * len(hits) / max(len(profile_keywords), 1))
+    hits = [k for k in unique_kw if _contains(haystack, k)]
+    misses = [k for k in unique_kw if k not in hits]
+    score = round(100 * len(hits) / max(len(unique_kw), 1))
     return {"url": job["url"], "title": job["title"], "company": job["company"], "score": score, "hits": hits, "misses": misses}
 
 
@@ -219,7 +322,7 @@ def search_jobs(
     Returns up to 25 ads per page as {url, slug}. max_pages is capped at 20.
     """
     slug_cat = CATEGORIES[category]
-    words = [w.lower() for w in (keywords or []) if w.strip()]
+    words = [w.lower().strip() for w in (keywords or []) if w.strip()]
     seen: dict[str, dict] = {}
     for page in range(min(max(max_pages, 1), 20)):
         text = _fetch(f"{BASE}/{slug_cat}?start={page * PAGE_SIZE}")
@@ -235,7 +338,7 @@ def search_jobs(
 @mcp.tool(annotations=READ_ONLY)
 def job_details(url: str) -> Job:
     """Read one cvkeskus.ee job ad: title, company, dates, salary, remote option and duty/requirement bullets."""
-    if not LISTING_URL.match(url):
+    if not LISTING_URL.fullmatch(url):
         raise Blocked("url must look like https://www.cvkeskus.ee/<slug>-<7 digit id>")
     return parse_listing(_fetch(url), url)
 
@@ -243,7 +346,10 @@ def job_details(url: str) -> Job:
 @mcp.tool(annotations=READ_ONLY)
 def match_profile(url: str, profile_keywords: list[str]) -> Match:
     """Score how well one job ad matches a list of profile keywords (case-insensitive). Returns hits and misses."""
-    return _score(job_details(url), profile_keywords)
+    clean_kw = _normalize_keywords(profile_keywords)
+    if not clean_kw:
+        raise ToolError("profile_keywords must contain at least one non-empty keyword")
+    return _score(job_details(url), clean_kw)
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -260,14 +366,15 @@ def rank_jobs(
     search takes about a minute; narrow it with keywords. max_pages is capped at 4 and top_n at 25.
     Returns {matches, scanned, skipped}; skipped lists ads that could not be read.
     """
-    if not any(k.strip() for k in profile_keywords):
+    clean_kw = _normalize_keywords(profile_keywords)
+    if not clean_kw:
         raise ToolError("profile_keywords must contain at least one non-empty keyword")
     found = search_jobs(category, keywords, min(max_pages, 4))
     matches: list[Match] = []
     skipped: list[str] = []
     for ad in found:
         try:
-            matches.append(_score(job_details(ad["url"]), profile_keywords))
+            matches.append(_score(job_details(ad["url"]), clean_kw))
         except (Blocked, OSError, http.client.HTTPException):
             skipped.append(ad["url"])
     matches.sort(key=lambda m: m["score"], reverse=True)  # stable: ties keep the site's listing order

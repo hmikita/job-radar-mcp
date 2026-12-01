@@ -25,14 +25,14 @@ import job_radar
 SNAPSHOT_PATH = pathlib.Path(__file__).resolve().parent / "docs" / "jobs_snapshot.json"
 SOURCE = "cvkeskus.ee"
 MIN_JOBS = 3
-MAX_JOBS = 8
+MAX_JOBS = 12
 MAX_PER_COMPANY = 2
-MAX_DETAIL_REQUESTS = 30
+MAX_DETAIL_REQUESTS = 35
 # An ad with fewer lines is usually just an image or a PDF, with nothing to score.
 MIN_BULLETS = 3
 PAGES = 4
 # search_jobs matches these as substrings of the ad's URL slug.
-DEVELOPER_WORDS = ["arendaja", "developer", "programmeerija", "software", "tehisaru", "-ai-", "mlai"]
+DEVELOPER_WORDS = ["arendaja", "developer", "programmeerija", "software", "tehisaru", "ai-", "-ai-", "mlai", "devops", "arhitekt", "architect"]
 AI_TOKENS = {"ai", "ml", "mlai", "llm", "tehisaru", "tehisintellekti"}
 DEVELOPER_TOKENS = {"developer", "programmeerija", "software", "devops", "devsecops", "backend", "frontend", "fullstack"}
 IT_TOKENS = {
