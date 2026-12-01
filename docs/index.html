@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>job-radar-mcp — Turvaline MCP server AI-agentidele</title>
   <meta name="description" content="Interaktiivne ET/EN demo: read-only MCP server Eesti IT-tööpakkumiste otsimiseks ja hindamiseks range SSRF-kaitse ja 86 automaattestiga.">
+  <link rel="icon" href="data:,">
+  <script>
+    // Apply the saved theme before first paint. Storage can be unavailable (privacy mode), so guard it.
+    try {
+      const savedTheme = localStorage.getItem("job-radar:theme");
+      if (savedTheme === "light" || savedTheme === "dark") document.documentElement.dataset.theme = savedTheme;
+    } catch (e) {}
+  </script>
   <style>
     :root {
       --bg: #f5f7fb;
@@ -18,8 +26,9 @@
       --border-top: rgba(255, 255, 255, 0.9);
       --text: #0f172a;
       --text-2: #475569;
-      --text-3: #64748b;
-      --accent: #059669;
+      --text-3: #57657a;
+      --accent: #047857;
+      --on-accent: #ffffff;
       --accent-bg: #ecfdf5;
       --accent-border: #a7f3d0;
       --brand: #0f172a;
@@ -30,7 +39,7 @@
       --warn: #b45309;
       --warn-bg: #fffbeb;
       --warn-border: #fde68a;
-      --danger: #dc2626;
+      --danger: #b91c1c;
       --danger-bg: #fef2f2;
       --danger-border: #fecaca;
       --code-bg: #0f172a;
@@ -56,8 +65,9 @@
       --border-top: rgba(255, 255, 255, 0.06);
       --text: #f1f5f9;
       --text-2: #94a3b8;
-      --text-3: #64748b;
+      --text-3: #8a9ab2;
       --accent: #34d399;
+      --on-accent: #05140f;
       --accent-bg: rgba(16, 185, 129, 0.13);
       --accent-border: rgba(52, 211, 153, 0.34);
       --brand: #f8fafc;
@@ -68,7 +78,7 @@
       --warn: #fbbf24;
       --warn-bg: rgba(251, 191, 36, 0.13);
       --warn-border: rgba(251, 191, 36, 0.34);
-      --danger: #f87171;
+      --danger: #fa8080;
       --danger-bg: rgba(248, 113, 113, 0.13);
       --danger-border: rgba(248, 113, 113, 0.34);
       --code-bg: #070b12;
@@ -405,13 +415,13 @@
     .sim-step.done .sim-dot {
       background: var(--accent);
       border-color: var(--accent);
-      color: #ffffff;
+      color: var(--on-accent);
     }
 
     .sim-step.running .sim-dot {
       background: var(--blue);
       border-color: var(--blue);
-      color: #ffffff;
+      color: var(--on-accent);
     }
 
     /* Card base */
@@ -671,6 +681,8 @@
     .detail-card {
       position: sticky;
       top: 84px;
+      max-height: calc(100vh - 100px);
+      overflow-y: auto;
       padding: 24px 26px;
     }
 
@@ -739,8 +751,9 @@
       background: var(--accent-bg);
       color: var(--accent);
       font-weight: 600;
-      padding: 1px 5px;
-      border-radius: 4px;
+      padding: 1px 0;
+      border-radius: 3px;
+      box-decoration-break: clone;
     }
 
     .code-block {
@@ -914,6 +927,59 @@
       color: var(--text-2);
     }
 
+    .trace-row .badge {
+      flex-shrink: 1;
+      min-width: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    code { overflow-wrap: anywhere; }
+
+    /* User-typed keywords can be any length. */
+    .kw-chip, .tag-row .badge {
+      max-width: 100%;
+      min-width: 0;
+      flex-shrink: 1;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    :where(a, button, input, .job-card):focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: 2px;
+    }
+
+    @media (max-width: 980px) {
+      .detail-card { position: static; max-height: none; }
+    }
+
+    @media (max-width: 640px) {
+      .nav-inner { height: auto; min-height: 60px; padding-top: 10px; padding-bottom: 10px; flex-wrap: wrap; }
+      .nav-right { gap: 6px; }
+      .nav .btn { padding: 6px 10px; font-size: 12.5px; }
+      .lang-btn { padding: 4px 8px; }
+      .metrics { gap: 8px; }
+      .metric { padding: 12px 10px; }
+      .metric-val { font-size: 15px; white-space: nowrap; }
+      .segmented { display: grid; width: 100%; }
+      .seg-btn { justify-content: center; }
+      .pad-card, .detail-card { padding: 20px 16px; }
+      .url-row { flex-wrap: wrap; }
+      .url-input { flex-basis: 100%; }
+      .url-row .btn { width: 100%; }
+      .vector-btn { flex-direction: column; align-items: flex-start; gap: 7px; }
+      .vector-url { flex: none; width: 100%; white-space: normal; overflow-wrap: anywhere; }
+    }
+
+    /* Nav stays on one row on phones: the logo keeps its mark, the name is visually hidden. */
+    @media (max-width: 480px) {
+      .nav-inner { flex-wrap: nowrap; }
+      .nav-right { flex-wrap: nowrap; }
+      .logo-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .gh-long { display: none; }
+    }
+
     .hidden { display: none !important; }
 
     .footer {
@@ -937,16 +1003,16 @@
         <span class="logo-mark" aria-hidden="true">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 12 18 6"/><circle cx="12" cy="12" r="2.5"/></svg>
         </span>
-        <span>job-radar-mcp</span>
+        <span class="logo-name">job-radar-mcp</span>
       </div>
       <div class="nav-right">
-        <div class="lang-switch" role="group" aria-label="Language">
+        <div class="lang-switch" role="group" aria-label="Keel" data-i18n-aria="ariaLang">
           <button class="lang-btn active" data-lang="et" type="button">ET</button>
           <button class="lang-btn" data-lang="en" type="button">EN</button>
         </div>
         <button class="btn" id="theme-toggle" type="button"></button>
         <a class="btn btn-primary" href="https://github.com/hmikita/job-radar-mcp" target="_blank" rel="noopener">
-          <span data-i18n="githubBtn">GitHub kood</span> ↗
+          <span>GitHub<span class="gh-long" data-i18n="githubBtn"> kood</span></span> ↗
         </a>
       </div>
     </div>
@@ -966,7 +1032,7 @@
         </div>
         <div class="metric">
           <div class="metric-val">1 req/s</div>
-          <div class="metric-lbl" data-i18n="mRate">Kiirusepiir + 15m vahemälu</div>
+          <div class="metric-lbl" data-i18n="mRate">Piirang + 15m vahemälu</div>
         </div>
         <div class="metric">
           <div class="metric-val">0 LLM</div>
@@ -976,7 +1042,7 @@
     </section>
 
     <div class="mode-bar">
-      <div class="segmented" role="tablist">
+      <div class="segmented" role="tablist" aria-label="Demo vaated" data-i18n-aria="ariaTabs">
         <button class="seg-btn active" role="tab" aria-selected="true" data-tab="rank">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           <span data-i18n="tabMatch">Sobivuse hindaja</span>
@@ -1001,9 +1067,9 @@
     <!-- LIVE AGENT TRACE STRIP -->
     <div class="sim-strip" id="sim-strip">
       <div class="sim-step done" data-sim="0"><span class="sim-dot">1</span><span data-i18n="sim1">search_jobs("it")</span></div>
-      <div class="sim-step done" data-sim="1"><span class="sim-dot">2</span><span data-i18n="sim2">Hosti kontroll + 1 req/s</span></div>
-      <div class="sim-step done" data-sim="2"><span class="sim-dot">3</span><span data-i18n="sim3">JSON-LD &amp; teksti parsimine</span></div>
-      <div class="sim-step done" data-sim="3"><span class="sim-dot">4</span><span data-i18n="sim4">Pingerida: tippmatch 88%</span></div>
+      <div class="sim-step done" data-sim="1"><span class="sim-dot">2</span><span data-i18n="sim2">Domeenilukk + 1 req/s</span></div>
+      <div class="sim-step done" data-sim="2"><span class="sim-dot">3</span><span data-i18n="sim3">JSON-LD &amp; punktide eraldus</span></div>
+      <div class="sim-step done" data-sim="3"><span class="sim-dot">4</span><span data-i18n="sim4">Pingerida valmis</span></div>
     </div>
 
     <!-- VIEW 1: JOB MATCHER -->
@@ -1020,7 +1086,7 @@
         </div>
         <div class="filter-inputs">
           <div class="kw-box" id="kw-box">
-            <input class="kw-input" id="kw-input" type="text" aria-label="Add keyword">
+            <input class="kw-input" id="kw-input" type="text" aria-label="Lisa märksõna" data-i18n-aria="ariaKeyword">
           </div>
           <label class="toggle">
             <input type="checkbox" id="remote-only">
@@ -1032,7 +1098,7 @@
       <div class="split">
         <div class="job-list" id="job-list"></div>
 
-        <aside class="card detail-card" aria-label="Role breakdown">
+        <aside class="card detail-card" aria-label="Rolli ülevaade" data-i18n-aria="ariaDetail">
           <div class="detail-head">
             <div style="min-width:0;">
               <h2 class="detail-title" id="d-title"></h2>
@@ -1093,7 +1159,7 @@
 
         <div class="card pad-card">
           <h3 style="margin:0 0 6px;font-size:17px;font-weight:700;" data-i18n="vectorsTitle">Ühe klõpsu ründetestid</h3>
-          <p style="margin:0 0 16px;color:var(--text-2);font-size:14px;" data-i18n="vectorsDesc">Samad testjuhtumid, mis jooksevad automaatselt failis <code>tests/test_job_radar.py</code>:</p>
+          <p style="margin:0 0 16px;color:var(--text-2);font-size:14px;" data-i18n="vectorsDesc">Rünnakumustrid, mida kontrollib ka fail <code>tests/test_job_radar.py</code> (lisaks üks lubatud näidis):</p>
           <div class="vector-list" id="vector-list"></div>
         </div>
       </div>
@@ -1103,22 +1169,22 @@
     <section id="view-arch" class="hidden">
       <div class="pipeline">
         <div class="card pipe-card">
-          <div class="pipe-step">01 · READ-ONLY</div>
+          <div class="pipe-step" data-i18n="a1Step">01 · AINULT LUGEMINE</div>
           <h3 data-i18n="a1Title">Ainult lugemisõigus</h3>
           <p data-i18n="a1Desc">Kõik 4 tööriista kannavad <code>read_only_hint=True</code> märget. Ainult GET-päringud — ei mingeid küpsiseid, sisselogimist ega isikuandmete saatmist.</p>
         </div>
         <div class="card pipe-card">
-          <div class="pipe-step">02 · ALLOWLIST</div>
+          <div class="pipe-step" data-i18n="a2Step">02 · LUBATUD LOEND</div>
           <h3 data-i18n="a2Title">Range domeenilukk</h3>
           <p data-i18n="a2Desc">Lubatud on ainult <code>https://www.cvkeskus.ee</code>. Oma <code>_AllowlistRedirectHandler</code> peatab suunamised võõrale domeenile enne ühenduse avamist.</p>
         </div>
         <div class="card pipe-card">
-          <div class="pipe-step">03 · DETERMINISTIC</div>
+          <div class="pipe-step" data-i18n="a3Step">03 · DETERMINISTLIK</div>
           <h3 data-i18n="a3Title">Täpne koodipõhine skoor</h3>
           <p data-i18n="a3Desc"><code>C</code> ei kattu <code>C#</code>-ga, <code>.NET</code> ei kattu <code>ASP.NET</code>-ga ning pikemad tüved tunnevad ära ka eesti käänded (<code>automat</code> → <code>automatiseerimine</code>).</p>
         </div>
         <div class="card pipe-card">
-          <div class="pipe-step">04 · VERIFIED</div>
+          <div class="pipe-step" data-i18n="a4Step">04 · TESTITUD</div>
           <h3 data-i18n="a4Title">86 testi ja kiirusepiir</h3>
           <p data-i18n="a4Desc">Lõimekindel 1 päring/sek piirang, 15-minutiline vahemälu, 2 MB mahupiir ja 86 offline testi, mis jooksevad GitHub Actionsis ~0,5 sekundiga.</p>
         </div>
@@ -1146,13 +1212,27 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
   <script>
     "use strict";
 
-    // Exact parity with job_radar.py
+    // Ported from job_radar.py. Python's \w and \d are Unicode-aware and its $ also allows one final newline,
+    // while JavaScript's are not, so the patterns spell this out.
     const BASE = "https://www.cvkeskus.ee";
-    const LISTING_URL = /^https:\/\/www\.cvkeskus\.ee\/[a-z0-9-]+-(\d{7})$/;
+    const LISTING_URL = /^https:\/\/www\.cvkeskus\.ee\/[a-z0-9-]+-(\p{Nd}{7})(?=\n?$)/u;
+    const WORD = "\\p{L}\\p{N}_";
 
     const I18N = {
       et: {
-        githubBtn: "GitHub kood",
+        docTitle: "job-radar-mcp — Turvaline MCP server AI-agentidele",
+        docDesc: "Interaktiivne ET/EN demo: read-only MCP server Eesti IT-tööpakkumiste otsimiseks ja hindamiseks range SSRF-kaitse ja 86 automaattestiga.",
+        ariaLang: "Keel",
+        ariaKeyword: "Lisa märksõna",
+        ariaDetail: "Rolli ülevaade",
+        ariaRemove: "Eemalda",
+        ariaTabs: "Demo vaated",
+        guardNoSample: "Aadress läbib filtri. Võrguühenduseta demos selle kuulutuse näidisandmeid pole.",
+        a1Step: "01 · AINULT LUGEMINE",
+        a2Step: "02 · LUBATUD LOEND",
+        a3Step: "03 · DETERMINISTLIK",
+        a4Step: "04 · TESTITUD",
+        githubBtn: " kood",
         themeLight: "Hele vaade",
         themeDark: "Tume vaade",
         eyebrow: "Avatud lähtekoodiga MCP server · Python 3.12+ · MIT",
@@ -1195,7 +1275,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
         verdictBlock: "BLOKEERITUD — Tagastati puhas ToolError",
         mcpResp: "Tagastatud MCP vastus",
         vectorsTitle: "Ühe klõpsu ründetestid",
-        vectorsDesc: "Samad testjuhtumid, mis jooksevad automaatselt failis <code>tests/test_job_radar.py</code>:",
+        vectorsDesc: "Rünnakumustrid, mida kontrollib ka fail <code>tests/test_job_radar.py</code> (lisaks üks lubatud näidis):",
         gStep1: "1. Protokoll & domeenilukk",
         gStep1Ok: "https://www.cvkeskus.ee/",
         gStep1Fail: "Peatatud enne võrguühendust",
@@ -1222,7 +1302,19 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
         footerLeft: "Autor: Hendri Mikita · MIT litsents · Näidisandmed on sünteetilised · Ei ole seotud cvkeskus.ee-ga"
       },
       en: {
-        githubBtn: "GitHub Code",
+        docTitle: "job-radar-mcp — Safe MCP Server for AI Agents",
+        docDesc: "Interactive ET/EN demo: a read-only MCP server that searches and scores Estonian IT job ads, with a strict SSRF guard and 86 automated tests.",
+        ariaLang: "Language",
+        ariaKeyword: "Add keyword",
+        ariaDetail: "Role breakdown",
+        ariaRemove: "Remove",
+        ariaTabs: "Demo views",
+        guardNoSample: "The URL passes the guard. The offline demo has no sample data for this ad.",
+        a1Step: "01 · READ-ONLY",
+        a2Step: "02 · ALLOWLIST",
+        a3Step: "03 · DETERMINISTIC",
+        a4Step: "04 · VERIFIED",
+        githubBtn: " Code",
         themeLight: "Light Mode",
         themeDark: "Dark Mode",
         eyebrow: "Open-Source MCP Server · Python 3.12+ · MIT",
@@ -1265,7 +1357,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
         verdictBlock: "BLOCKED — Clean ToolError returned",
         mcpResp: "Returned MCP Response",
         vectorsTitle: "One-Click Attack Vectors",
-        vectorsDesc: "The exact cases verified automatically in <code>tests/test_job_radar.py</code>:",
+        vectorsDesc: "Attack patterns also covered in <code>tests/test_job_radar.py</code> (plus one allowed sample):",
         gStep1: "1. Scheme & Host Allowlist",
         gStep1Ok: "https://www.cvkeskus.ee/",
         gStep1Fail: "Blocked before socket open",
@@ -1293,74 +1385,162 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       }
     };
 
+    // Synthetic sample ads. Each one has an Estonian and an English text; both give the same preset scores.
     const SNAPSHOT_JOBS = [
       {
         slug: "ai-agentide-arendaja-ja-toovood-tallinnas-nordic-insurtech-ou-1091001",
-        url: "https://www.cvkeskus.ee/ai-agentide-arendaja-ja-toovood-tallinnas-nordic-insurtech-ou-1091001",
-        title: "AI-agentide arendaja & töövoogude arhitekt",
-        company: "Nordic InsurTech OÜ (Näidis)",
         salary: "4 200 – 5 500 €",
         remote_possible: true,
-        bullet_points: [
-          "Ehitad tootmisvalmis AI-agentide workflow lahendusi ja turvalisi read-only MCP servereid.",
-          "Lood API integratsioonid kindlustusplatvormi, CRM-i ja dokumentide automaatse töötluse vahele.",
-          "Tagad inimese kinnitusväravad, deterministliku hindamise ja CI/CD automaattestid.",
-          "Tehnoloogiad: Python, TypeScript, REST API, SQL, Docker; kodukontor ja hübriidtöö."
-        ]
+        posted: "2026-11-24",
+        valid_through: "2026-12-18",
+        et: {
+          title: "AI-agentide arendaja & töövoogude arhitekt",
+          company: "Nordic InsurTech OÜ (Näidis)",
+          bullet_points: [
+            "Ehitad tootmisvalmis AI-agentide workflow lahendusi ja turvalisi read-only MCP servereid.",
+            "Lood API integratsioonid kindlustusplatvormi, CRM-i ja dokumentide automaatse töötluse vahele.",
+            "Tagad inimese kinnitusväravad, deterministliku hindamise ja CI/CD automaattestid.",
+            "Tehnoloogiad: Python, TypeScript, REST API, SQL, Docker; kodukontor ja hübriidtöö."
+          ]
+        },
+        en: {
+          title: "AI Agent Developer & Workflow Architect",
+          company: "Nordic InsurTech OÜ (Sample)",
+          bullet_points: [
+            "Build production-ready AI agent workflow solutions and secure read-only MCP servers.",
+            "Create API integrations between the insurance platform, the CRM and hands-free document processing.",
+            "Ensure human approval gates, deterministic evaluation and CI/CD test suites.",
+            "Stack: Python, TypeScript, REST API, SQL, Docker; home office and hybrid work."
+          ]
+        }
       },
       {
         slug: "ai-tehniline-juht-automatiseerimine-tallinnas-baltic-commerce-ou-1091002",
-        url: "https://www.cvkeskus.ee/ai-tehniline-juht-automatiseerimine-tallinnas-baltic-commerce-ou-1091002",
-        title: "AI tehniline juht / tarkvara- ja süsteemiarhitekt",
-        company: "Baltic Commerce OÜ (Näidis)",
         salary: "4 000 – 5 200 €",
         remote_possible: true,
-        bullet_points: [
-          "Juhid e-kaubanduse ja logistika protsesside automatiseerimine projekte suure iseseisvusega.",
-          "Vastutad süsteemide arhitektuur, AI-tööriistade juurutuse ja turvaliste API-liidestuste eest.",
-          "Praktiline töö: Python, Node.js, SQL ja äriliini kitsaskohtade kiire lahendamine; kaugtöö võimalus."
-        ]
+        posted: "2026-11-22",
+        valid_through: "2026-12-16",
+        et: {
+          title: "AI tehniline juht / tarkvara- ja süsteemiarhitekt",
+          company: "Baltic Commerce OÜ (Näidis)",
+          bullet_points: [
+            "Juhid suure iseseisvusega e-kaubanduse ja logistika protsesside automatiseerimise projekte.",
+            "Vastutad süsteemide arhitektuuri, AI-tööriistade juurutuse ja turvaliste API-liidestuste eest.",
+            "Praktiline töö: Python, Node.js, SQL ja äriliini kitsaskohtade kiire lahendamine; kaugtöö võimalus."
+          ]
+        },
+        en: {
+          title: "AI Tech Lead / Software & Systems Architect",
+          company: "Baltic Commerce OÜ (Sample)",
+          bullet_points: [
+            "Lead e-commerce and logistics process automation projects with a high degree of autonomy.",
+            "Own systems architecture, AI tool rollout and secure API connections.",
+            "Hands-on work: Python, Node.js, SQL and fast fixes for business-line bottlenecks; remote work possible."
+          ]
+        }
       },
       {
         slug: "senior-backend-engineer-csharp-dotnet-tallinnas-finbridge-as-1091003",
-        url: "https://www.cvkeskus.ee/senior-backend-engineer-csharp-dotnet-tallinnas-finbridge-as-1091003",
-        title: "Senior Backend Systems Engineer (C# / .NET)",
-        company: "FinBridge AS (Näidis)",
         salary: "4 500 – 5 800 €",
         remote_possible: true,
-        bullet_points: [
-          "Build high-throughput settlement services in C# and .NET 9 with PostgreSQL and Kafka.",
-          "Own CI/CD pipelines, observability, and API contract versioning across 12 microservices.",
-          "Experience with Docker, SQL, and automated integration tests; flexible remote work."
-        ]
+        posted: "2026-11-20",
+        valid_through: "2026-12-14",
+        et: {
+          title: "Vanem-taustasüsteemide insener (C# / .NET)",
+          company: "FinBridge AS (Näidis)",
+          bullet_points: [
+            "Ehitad suure läbilaskega arveldusteenuseid: C#, .NET 9, PostgreSQL ja Kafka.",
+            "Vastutad CI/CD torude, jälgitavuse ja API-lepingute versioonihalduse eest 12 mikroteenuses.",
+            "Kogemus: Docker, SQL ja automatiseeritud integratsioonitestid; paindlik kaugtöö."
+          ]
+        },
+        en: {
+          title: "Senior Backend Systems Engineer (C# / .NET)",
+          company: "FinBridge AS (Sample)",
+          bullet_points: [
+            "Build high-throughput settlement services in C# and .NET 9 with PostgreSQL and Kafka.",
+            "Own CI/CD pipelines, observability, and API contract versioning across 12 microservices.",
+            "Experience with Docker, SQL, and automated integration tests; flexible remote work."
+          ]
+        }
       },
       {
         slug: "cloud-platform-devops-lead-tallinnas-estcloud-systems-ou-1091004",
-        url: "https://www.cvkeskus.ee/cloud-platform-devops-lead-tallinnas-estcloud-systems-ou-1091004",
-        title: "Cloud Platform & DevOps Lead",
-        company: "EstCloud Systems OÜ (Näidis)",
         salary: "4 300 – 5 400 €",
         remote_possible: true,
-        bullet_points: [
-          "Own Kubernetes, Terraform, and zero-trust CI/CD deployment pipelines on AWS and Cloudflare.",
-          "Automate security compliance checks, secret scanning, and incident runbooks with Python.",
-          "Strong Linux networking, Docker, and API gateway experience; fully remote in EU."
-        ]
+        posted: "2026-11-19",
+        valid_through: "2026-12-12",
+        et: {
+          title: "Pilveplatvormi ja DevOpsi juht",
+          company: "EstCloud Systems OÜ (Näidis)",
+          bullet_points: [
+            "Vastutad Kubernetese, Terraformi ja nullusalduse CI/CD tarnetorude eest AWS-is ja Cloudflare'is.",
+            "Automatiseerid Pythoniga turvanõuete kontrolli, saladuste skaneerimise ja intsidentide tegevusjuhised.",
+            "Tugev Linuxi võrkude, Dockeri ja API-lüüside kogemus; täielik kaugtöö EL-i piires."
+          ]
+        },
+        en: {
+          title: "Cloud Platform & DevOps Lead",
+          company: "EstCloud Systems OÜ (Sample)",
+          bullet_points: [
+            "Own Kubernetes, Terraform, and zero-trust CI/CD deployment pipelines on AWS and Cloudflare.",
+            "Automate security compliance checks, secret scanning, and incident runbooks with Python.",
+            "Strong Linux networking, Docker, and API gateway experience; fully remote in EU."
+          ]
+        }
       },
       {
         slug: "data-mlops-engineer-tallinnas-riigi-andmeplatvorm-1091005",
-        url: "https://www.cvkeskus.ee/data-mlops-engineer-tallinnas-riigi-andmeplatvorm-1091005",
-        title: "Senior Data & MLOps Engineer",
-        company: "Riigi Andmeplatvorm (Näidis)",
         salary: "3 800 – 4 600 €",
         remote_possible: false,
-        bullet_points: [
-          "Maintain deterministic ETL pipelines, SQL data marts, and Python evaluation harnesses.",
-          "Implement privacy-by-design data anonymization and audit logging for public-sector APIs.",
-          "On-site collaboration in Tallinn with modern Linux engineering environment."
-        ]
+        posted: "2026-11-17",
+        valid_through: "2026-12-10",
+        et: {
+          title: "Vanem-andme- ja MLOps-insener",
+          company: "Riigi Andmeplatvorm (Näidis)",
+          bullet_points: [
+            "Hooldad deterministlikke ETL-torusid, SQL andmevakkasid ja Python hindamisraamistikke.",
+            "Rakendad avaliku sektori API-dele lõimitud andmekaitset: andmete anonüümimist ja auditilogimist.",
+            "Kohapealne koostöö Tallinnas kaasaegses Linuxi arenduskeskkonnas."
+          ]
+        },
+        en: {
+          title: "Senior Data & MLOps Engineer",
+          company: "National Data Platform (Sample)",
+          bullet_points: [
+            "Maintain deterministic ETL pipelines, SQL data marts, and Python evaluation harnesses.",
+            "Implement privacy-by-design data anonymization and audit logging for public-sector API services.",
+            "On-site collaboration in Tallinn with modern Linux engineering environment."
+          ]
+        }
       }
     ];
+
+    // Same fields as the Job TypedDict returned by job_details.
+    function localizeJob(job, language) {
+      const text = job[language];
+      return {
+        url: `${BASE}/${job.slug}`,
+        title: text.title,
+        company: text.company,
+        posted: job.posted,
+        valid_through: job.valid_through,
+        employment_type: "FULL_TIME",
+        salary: job.salary,
+        remote_possible: job.remote_possible,
+        bullet_points: text.bullet_points
+      };
+    }
+
+    // Preset keywords whose stem differs between the Estonian and English ad texts.
+    const KEYWORD_PAIRS = [{ et: "arhitekt", en: "architect" }];
+
+    function localizeKeywords(list, language) {
+      return list.map((k) => {
+        const pair = KEYWORD_PAIRS.find((p) => p.et === k || p.en === k);
+        return pair ? pair[language] : k;
+      }).filter((k, i, all) => all.indexOf(k) === i);
+    }
 
     const PRESETS = {
       ai: ["AI", "agent", "MCP", "API", "workflow", "integrat", "automat", "arhitekt"],
@@ -1383,54 +1563,57 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     }
 
-    function buildKeywordRegex(keyword) {
+    function buildKeywordRegex(keyword, flags = "u") {
       const word = keyword.toLowerCase().trim();
       if (!word) return null;
-      let pattern = `(?<!\\w)${escapeRegex(word)}`;
-      if (/[^\w\s-]/.test(word)) {
-        pattern += "(?!\\w)";
-      } else if (word.length <= 3) {
-        pattern += "(?![\\w#+])";
+      let pattern = `(?<![${WORD}])${escapeRegex(word)}`;
+      if (new RegExp(`[^${WORD}\\s-]`, "u").test(word)) {
+        pattern += `(?![${WORD}])`;
+      } else if ([...word].length <= 3) {
+        pattern += `(?![${WORD}#+])`;
       }
-      return new RegExp(pattern, "i");
+      return new RegExp(pattern, flags);
     }
 
+    // _contains(): the haystack is already lowercased, so no case-insensitive flag.
     function containsKeyword(haystack, keyword) {
       const rx = buildKeywordRegex(keyword);
       return rx ? rx.test(haystack) : false;
+    }
+
+    // Python's round() sends exact halves to the even number (12.5 -> 12), Math.round() does not.
+    function roundHalfEven(x) {
+      const r = Math.round(x);
+      return r - x === 0.5 && r % 2 !== 0 ? r - 1 : r;
     }
 
     function scoreJob(job, keywords) {
       const haystack = [job.title, ...job.bullet_points].join(" ").toLowerCase();
       const hits = keywords.filter((k) => containsKeyword(haystack, k));
       const misses = keywords.filter((k) => !hits.includes(k));
-      const score = Math.round((100 * hits.length) / Math.max(keywords.length, 1));
+      const score = roundHalfEven((100 * hits.length) / Math.max(keywords.length, 1));
       return { url: job.url, title: job.title, company: job.company, score, hits, misses };
     }
 
     function evaluateGuard(url, lang = "et") {
       const t = I18N[lang] || I18N.et;
-      const trimmed = url.trim();
-      const startsBase = trimmed.startsWith(BASE + "/");
-      const matchesListing = LISTING_URL.test(trimmed);
-      const hasUserInfo = /^https?:\/\/[^/]*@/.test(trimmed);
-      const hasTraversal = trimmed.includes("..");
-      const hasQuery = trimmed.includes("?");
-      const allowed = startsBase && !hasUserInfo && matchesListing;
-      const matchedSnapshot = SNAPSHOT_JOBS.find((j) => j.url === trimmed);
+      // No trim(): job_details checks the URL exactly as it receives it.
+      const startsBase = url.startsWith(BASE + "/");
+      const allowed = LISTING_URL.test(url);
+      const hasTraversal = url.includes("..");
+      const hasQuery = url.includes("?");
+      const snapshot = SNAPSHOT_JOBS.find((j) => `${BASE}/${j.slug}` === url);
 
       const steps = [
-        { name: t.gStep1, ok: startsBase && !hasUserInfo, detail: (startsBase && !hasUserInfo) ? t.gStep1Ok : t.gStep1Fail },
-        { name: t.gStep2, ok: matchesListing, detail: matchesListing ? t.gStep2Ok : (hasTraversal ? t.gStep2Trav : hasQuery ? t.gStep2Query : t.gStep2Fail) },
+        { name: t.gStep1, ok: startsBase, detail: startsBase ? t.gStep1Ok : t.gStep1Fail },
+        { name: t.gStep2, ok: allowed, detail: allowed ? t.gStep2Ok : (hasTraversal ? t.gStep2Trav : hasQuery ? t.gStep2Query : t.gStep2Fail) },
         { name: t.gStep3, ok: allowed, detail: allowed ? t.gStep3Ok : t.gStep3Fail }
       ];
 
       const response = allowed
-        ? {
-            isError: false,
-            annotations: { read_only_hint: true, idempotent_hint: true },
-            structuredContent: matchedSnapshot || { url: trimmed, guard_result: "ALLOWLISTED" }
-          }
+        ? (snapshot
+            ? { isError: false, structuredContent: localizeJob(snapshot, lang) }
+            : { demo_note: t.guardNoSample })
         : {
             isError: true,
             content: [{ type: "text", text: "Error executing tool job_details: url must look like https://www.cvkeskus.ee/<slug>-<7 digit id>" }]
@@ -1440,11 +1623,19 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
     }
 
     // State
+    function readStored(key) {
+      try { return localStorage.getItem("job-radar:" + key); } catch (e) { return null; }
+    }
+
+    function store(key, value) {
+      try { localStorage.setItem("job-radar:" + key, value); } catch (e) {}
+    }
+
+    // Language priority: ?lang= in the URL, then the saved choice, then Estonian.
+    const isLang = (v) => v === "et" || v === "en";
     const urlLang = new URLSearchParams(window.location.search).get("lang");
-    let lang = (urlLang === "en" || urlLang === "et")
-      ? urlLang
-      : ((navigator.language || "").toLowerCase().startsWith("et") ? "et" : "et");
-    let keywords = [...PRESETS.ai];
+    let lang = [urlLang, readStored("lang")].find(isLang) || "et";
+    let keywords = localizeKeywords(PRESETS.ai, lang);
     let selectedSlug = SNAPSHOT_JOBS[0].slug;
     let lastWireText = "";
 
@@ -1454,15 +1645,14 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
     const jobListEl = document.getElementById("job-list");
 
     function escapeHtml(s) {
-      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
 
     function highlightText(text, hits) {
       const spans = [];
       for (const kw of hits) {
-        const rx = buildKeywordRegex(kw);
-        if (!rx) continue;
-        const globalRx = new RegExp(rx.source, "gi");
+        const globalRx = buildKeywordRegex(kw, "giu");
+        if (!globalRx) continue;
         let m;
         while ((m = globalRx.exec(text)) !== null) {
           if (m[0].length === 0) break;
@@ -1507,6 +1697,10 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
     function applyLang() {
       const t = I18N[lang];
       document.documentElement.lang = lang;
+      document.title = t.docTitle;
+      document.querySelector('meta[name="description"]').content = t.docDesc;
+      document.querySelectorAll("[data-i18n-aria]").forEach((el) => el.setAttribute("aria-label", t[el.dataset.i18nAria]));
+      keywords = localizeKeywords(keywords, lang);
       document.querySelectorAll("[data-lang]").forEach((b) => b.classList.toggle("active", b.dataset.lang === lang));
       document.querySelectorAll("[data-i18n]").forEach((el) => {
         const key = el.dataset.i18n;
@@ -1515,6 +1709,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       kwInput.placeholder = t.kwPlaceholder;
       updateThemeButton();
       renderVectors();
+      renderKeywords();
       renderRanker();
       renderGuard(document.getElementById("guard-url").value);
     }
@@ -1530,7 +1725,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       keywords.forEach((kw) => {
         const chip = document.createElement("span");
         chip.className = "kw-chip";
-        chip.innerHTML = `${escapeHtml(kw)}<button type="button" aria-label="Remove ${escapeHtml(kw)}">&times;</button>`;
+        chip.innerHTML = `${escapeHtml(kw)}<button type="button" aria-label="${I18N[lang].ariaRemove} ${escapeHtml(kw)}">&times;</button>`;
         chip.querySelector("button").addEventListener("click", () => {
           keywords = keywords.filter((k) => k !== kw);
           renderKeywords();
@@ -1542,10 +1737,15 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
 
     function renderRanker() {
       const t = I18N[lang];
-      const filtered = SNAPSHOT_JOBS.filter((j) => !remoteOnly.checked || j.remote_possible);
-      const scored = filtered
-        .map((job) => ({ job, match: scoreJob(job, keywords) }))
+      // Ties keep the listing order (stable sort), as in rank_jobs.
+      const ranked = SNAPSHOT_JOBS
+        .map((raw) => {
+          const job = { ...localizeJob(raw, lang), slug: raw.slug };
+          return { job, match: scoreJob(job, keywords) };
+        })
         .sort((a, b) => b.match.score - a.match.score);
+      // "Remote only" filters the card list in this UI; rank_jobs has no such argument.
+      const scored = ranked.filter((s) => !remoteOnly.checked || s.job.remote_possible);
 
       if (scored.length && !scored.some((s) => s.job.slug === selectedSlug)) {
         selectedSlug = scored[0].job.slug;
@@ -1574,9 +1774,18 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
             ${ringSvg(match.score)}
           </div>
         `;
-        card.addEventListener("click", () => {
+        card.tabIndex = 0;
+        card.dataset.slug = job.slug;
+        const select = () => {
           selectedSlug = job.slug;
           renderRanker();
+        };
+        card.addEventListener("click", select);
+        card.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          select();
+          jobListEl.querySelector(`[data-slug="${selectedSlug}"]`).focus();
         });
         jobListEl.appendChild(card);
       });
@@ -1603,10 +1812,15 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
           method: "tools/call",
           params: { name: "rank_jobs", arguments: { category: "it", profile_keywords: keywords, top_n: 5 } }
         },
-        response: {
-          isError: false,
-          structuredContent: { matches: scored.slice(0, 5).map((s) => s.match), scanned: filtered.length, skipped: [] }
-        }
+        response: keywords.some((k) => k.trim())
+          ? {
+              isError: false,
+              structuredContent: { matches: ranked.slice(0, 5).map((s) => s.match), scanned: ranked.length, skipped: [] }
+            }
+          : {
+              isError: true,
+              content: [{ type: "text", text: "Error executing tool rank_jobs: profile_keywords must contain at least one non-empty keyword" }]
+            }
       };
       lastWireText = JSON.stringify(wireObj, null, 2);
       document.getElementById("wire-json").textContent = lastWireText;
@@ -1681,6 +1895,13 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
     document.querySelectorAll("[data-lang]").forEach((btn) => {
       btn.addEventListener("click", () => {
         lang = btn.dataset.lang;
+        store("lang", lang);
+        // ?lang= wins on load, so keep it in step with the button or a reload would undo the choice.
+        const here = new URL(window.location.href);
+        if (here.searchParams.has("lang")) {
+          here.searchParams.set("lang", lang);
+          history.replaceState(null, "", here);
+        }
         applyLang();
       });
     });
@@ -1688,6 +1909,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
     document.getElementById("theme-toggle").addEventListener("click", () => {
       const root = document.documentElement;
       root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+      store("theme", root.dataset.theme);
       updateThemeButton();
     });
 
@@ -1718,7 +1940,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       btn.addEventListener("click", () => {
         document.querySelectorAll("[data-preset]").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
-        keywords = [...PRESETS[btn.dataset.preset]];
+        keywords = localizeKeywords(PRESETS[btn.dataset.preset], lang);
         renderKeywords();
         renderRanker();
       });
@@ -1742,7 +1964,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
     });
 
     document.getElementById("reset-btn").addEventListener("click", () => {
-      keywords = [...PRESETS.ai];
+      keywords = localizeKeywords(PRESETS.ai, lang);
       remoteOnly.checked = false;
       document.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("active", b.dataset.preset === "ai"));
       renderKeywords();
@@ -1771,7 +1993,6 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
     });
 
     // Boot
-    renderKeywords();
     applyLang();
   </script>
 </body>
