@@ -216,7 +216,7 @@ def _format_base_salary(posting: dict) -> str | None:
 def parse_listing(page: str, url: str) -> Job:
     """Turn a job ad page into structured fields. Pure function, tested offline."""
     posting = _job_posting(page)
-    title = _clean(str(posting.get("title", "")))
+    title = _clean(str(posting.get("title") or ""))
     title_tag = re.search(r"<title>(.*?)</title>", page, flags=re.S | re.I)
     page_title = _clean(title_tag.group(1)) if title_tag else ""
     page_title = re.sub(r"^CV Keskus (?:tööpakkumine|job ad)\s*", "", page_title)
@@ -227,7 +227,8 @@ def parse_listing(page: str, url: str) -> Job:
         if isinstance(org, dict) and isinstance(org.get("name"), str):
             company = _clean(org["name"])
 
-    description = posting.get("description", "")
+    raw_desc = posting.get("description")
+    description = raw_desc if isinstance(raw_desc, str) else ""
     items = [_clean(li) for li in re.findall(r"<li[^>]*>(.*?)</li>", description, flags=re.S | re.I)]
     if not items:
         # Some ads use <br>/<p> lines instead of <li> lists (e.g. Weekend Eesti 1065191).
@@ -247,15 +248,15 @@ def parse_listing(page: str, url: str) -> Job:
         else:
             euro_prefix = re.search(r"(€\s?\d[\d ,]{2,6}\s?[-–]\s?€?\s?\d[\d ,]{2,6})", visible)
             salary_text = euro_prefix.group(1) if euro_prefix else None
-    emp_type = posting.get("employmentType", "")
+    emp_type = posting.get("employmentType") or ""
     if isinstance(emp_type, list):
-        emp_type = ", ".join(str(x) for x in emp_type)
+        emp_type = ", ".join(str(x) for x in emp_type if x is not None)
     return {
         "url": url,
         "title": title,
         "company": company,
-        "posted": str(posting.get("datePosted", ""))[:10],
-        "valid_through": str(posting.get("validThrough", ""))[:10],
+        "posted": str(posting.get("datePosted") or "")[:10],
+        "valid_through": str(posting.get("validThrough") or "")[:10],
         "employment_type": str(emp_type),
         "salary": salary_text,
         "remote_possible": bool(REMOTE_WORDS.search(visible)) or "kodukontor" in url,
@@ -263,20 +264,30 @@ def parse_listing(page: str, url: str) -> Job:
     }
 
 
+# Tech names that collide as prefixes of unrelated words (Java/JavaScript, React/reactive, Scala/scalable, etc.)
+# still allow Estonian case endings (Javas, Reacti, Redises) without matching unrelated English stems.
+_EXACT_TECH = frozenset({"java", "react", "scala", "rest", "redis", "rust", "swift"})
+_ET_CASE_SUFFIX = r"(?:(?:i|e)?(?:s|t|ga|le|st|ni|na|ta|ks|l|lt|d)|i|e)?"
+
+
 def _contains(haystack: str, keyword: str) -> bool:
     """Case-insensitive keyword match against an already lowercased haystack.
 
     Technical tokens with punctuation (C#, .NET, Node.js, CI/CD) and short keywords (<=3 chars, e.g. AI, API)
-    must stand alone. Longer words and phrases match as a prefix, so Estonian inflections still hit.
+    must stand alone. Collision-prone tech names allow Estonian case endings only. Longer words and phrases
+    match as a prefix, so Estonian inflections still hit.
     """
-    word = keyword.lower().strip()
+    word = re.sub(r"\s+", " ", keyword.lower().strip())
     if not word:
         return False
-    pattern = rf"(?<!\w){re.escape(word)}"
+    escaped = re.escape(word).replace(r"\ ", r"\s+")
+    pattern = rf"(?<!\w){escaped}"
     if re.search(r"[^\w\s-]", word):
         pattern += r"(?!\w)"
     elif len(word) <= 3:
         pattern += r"(?![\w#+])"  # "C" must not match "C#" or "C++"
+    elif word in _EXACT_TECH:
+        pattern += rf"{_ET_CASE_SUFFIX}(?!\w)"
     return re.search(pattern, haystack) is not None
 
 

@@ -39,8 +39,19 @@ IT_TOKENS = {
     "it", "engineer", "insener", "data", "andmebaasi", "andmehalduse", "security", "cloud", "architect",
     "turbearhitekt", "susteemiadministraator", "linuxi", "vorguadministraator", "network",
 }
-# Recruiter e-mail addresses and phone numbers are personal data, so such lines are not republished.
-CONTACT = re.compile(r"[\w.+-]+@[\w-]+\.\w+|\+\d{3}[\d ()-]{6,}|(?<!\d)\d{7,8}(?!\d)")
+# Recruiter e-mail addresses (including "(at)" / "[at]") and phone numbers (international or Estonian local
+# with spaces/hyphens) are personal data, so such lines are not republished.
+CONTACT = re.compile(
+    r"[\w.+-]+(?:\s*@\s*|\s*[\(\[]\s*at\s*[\)\]]\s*)[\w-]+(?:\.[\w-]+)+"
+    r"|\+\d{3}[\d ()-]{6,}"
+    r"|(?<!\d)\d{7,8}(?!\d)"
+    r"|(?<!\d)5\d{3}[ -]\d{4}(?!\d)(?!\s*(?:€|eur\b))"
+    r"|(?<!\d)[3-9]\d{2}[ -]\d{4}(?!\d)"
+    r"|(?<!\d)[567]\d{3}[ -]\d{3}(?!\d)"
+    r"|(?<!\d)[567]\d{2}[ -]\d{2}[ -]\d{2}(?!\d)"
+    r"|(?<!\d)5\d[ -]\d{2}[ -]\d{2}[ -]\d{2}(?!\d)",
+    flags=re.I,
+)
 
 
 class RefreshError(RuntimeError):

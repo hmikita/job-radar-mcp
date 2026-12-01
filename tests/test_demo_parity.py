@@ -57,6 +57,12 @@ def test_js_and_python_scoring_and_allowlist_parity():
         ("protsesside automatiseerimine", "automat"),
         ("node.js ja typescript", "Node.js"),
         ("node.jsx komponent", "Node.js"),
+        ("javascript ja typescript arendaja", "Java"),
+        ("arendame javas ja javaga teenuseid", "Java"),
+        ("reactive süsteemid", "React"),
+        ("ehitame reacti ja reactis komponente", "React"),
+        ("highly scalable architecture", "Scala"),
+        ("kogemus machine\nlearning\u00a0mudelitega", "machine learning"),
     ]
     cases_urls = [
         "https://www.cvkeskus.ee/ai-arendaja-1066842",
@@ -96,6 +102,7 @@ def test_js_and_python_scoring_and_allowlist_parity():
           prettyTitle: core.formatDisplayTitle(input.job.title),
           splitSkills: core.splitSkillsInput('Python, SQL; Docker\\n- AWS\\npython'),
           halfEven: [12.5, 13.5, 50.5, 62.5].map(core.roundHalfEven),
+          sandboxWhitespace: core.scoreText('Kogemus machine\\nlearning ja deep\\u00a0learning mudelitega', ['machine learning', 'deep learning']),
         }};
         console.log(JSON.stringify(out));
         """
@@ -118,3 +125,5 @@ def test_js_and_python_scoring_and_allowlist_parity():
     assert js["prettyTitle"] == "AI-agentide arendaja ja implementeerija"
     assert js["splitSkills"] == ["Python", "SQL", "Docker", "AWS"]
     assert js["halfEven"] == [round(12.5), round(13.5), round(50.5), round(62.5)]
+    assert js["sandboxWhitespace"]["score"] == 100
+    assert js["sandboxWhitespace"]["hits"] == ["machine learning", "deep learning"]

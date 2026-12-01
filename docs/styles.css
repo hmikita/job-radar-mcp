@@ -1031,7 +1031,7 @@ code { font-family: var(--font-mono); font-size: 0.9em; overflow-wrap: anywhere;
 @media (max-width: 980px) {
   .hero { grid-template-columns: 1fr; }
   .split, .guard-layout, .custom-layout, .install-grid { grid-template-columns: 1fr; }
-  .detail-card { position: static; max-height: none; }
+  .detail-card { position: static; max-height: none; scroll-margin-top: 72px; }
   .pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

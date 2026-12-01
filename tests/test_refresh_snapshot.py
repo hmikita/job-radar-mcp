@@ -122,13 +122,29 @@ def test_other_slugs_are_not_relevant(slug):
 
 
 def test_contact_details_are_not_republished(offline, monkeypatch):
-    contacts = ["Saada CV aadressile mari.maasikas@firma.ee juba täna", "Küsi lisa: +372 5123 4567", "Helista numbril 51234567"]
-    keep = "Palgavahemik on 3000 - 4500 € kuus"
+    contacts = [
+        "Saada CV aadressile mari.maasikas@firma.ee juba täna",
+        "Kirjuta aadressile nimi (at) firma.ee lisainfo saamiseks",
+        "Võta ühendust: personal [AT] ettevotte.co.ee",
+        "Küsi lisa: +372 5123 4567",
+        "Helista numbril 51234567",
+        "Telefon 5123 4567 tööpäeviti",
+        "Kontakttelefon 512 3456 (Mari)",
+        "Helista 5123-4567 või tule külla",
+        "Kontori number 612-3456 Tallinnas",
+        "Mobiil 51 23 45 67 lisaküsimusteks",
+    ]
+    keep = [
+        "Palgavahemik on 3000 - 4500 € kuus",
+        "Brutopalk 5000-6000 € sõltuvalt kogemusest",
+        "Projekt kestab perioodil 2025-2026 täistööajaga",
+        "Kandideerimise tähtaeg on 2026-12-31 kell 17:00",
+    ]
     ads = _good_ads(2)
-    ads["arendaja-kontakt-1000007"] = _page("Kontakt OÜ", bullets=[*BULLETS, keep, *contacts])
+    ads["arendaja-kontakt-1000007"] = _page("Kontakt OÜ", bullets=[*BULLETS, *keep, *contacts])
     _site(monkeypatch, ads)
     job = next(j for j in refresh_snapshot.build_snapshot(NOW)["jobs"] if j["company"] == "Kontakt OÜ")
-    assert job["bullet_points"] == [*BULLETS, keep]
+    assert job["bullet_points"] == [*BULLETS, *keep]
 
 
 def test_removed_and_nearly_empty_ads_are_skipped(offline, monkeypatch):

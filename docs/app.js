@@ -5,7 +5,7 @@
   const BASE = `https://${HOST}`;
   const LISTING_URL = /^https:\/\/www\.cvkeskus\.ee\/[a-z0-9-]+-[0-9]{7}$/;
   const WORD = "\\p{L}\\p{N}_";
-  const TEST_COUNT = 129;
+  const TEST_COUNT = 143;
 
   const PRESETS = {
     ai: ["AI", "agent", "MCP", "API", "workflow", "automat", "Python", "arhitekt"],
@@ -69,14 +69,20 @@
     );
   }
 
+  const EXACT_TECH = new Set(["java", "react", "scala", "rest", "redis", "rust", "swift"]);
+  const ET_CASE_SUFFIX = "(?:(?:i|e)?(?:s|t|ga|le|st|ni|na|ta|ks|l|lt|d)|i|e)?";
+
   function buildKeywordRegex(keyword, flags = "u") {
-    const word = String(keyword).toLowerCase().trim();
+    const word = String(keyword).toLowerCase().trim().replace(/\s+/g, " ");
     if (!word) return null;
-    let pattern = `(?<![${WORD}])${escapeRegex(word)}`;
+    const escaped = escapeRegex(word).replace(/ /g, "\\s+");
+    let pattern = `(?<![${WORD}])${escaped}`;
     if (new RegExp(`[^${WORD}\\s-]`, "u").test(word)) {
       pattern += `(?![${WORD}])`;
     } else if ([...word].length <= 3) {
       pattern += `(?![${WORD}#+])`;
+    } else if (EXACT_TECH.has(word)) {
+      pattern += `${ET_CASE_SUFFIX}(?![${WORD}])`;
     }
     return new RegExp(pattern, flags);
   }
@@ -93,7 +99,7 @@
 
   function scoreText(text, profileKeywords) {
     const uniqueKw = normalizeKeywords(profileKeywords);
-    const haystack = String(text || "").toLowerCase();
+    const haystack = String(text || "").replace(/\s+/g, " ").toLowerCase();
     const hits = uniqueKw.filter((k) => containsKeyword(haystack, k));
     const misses = uniqueKw.filter((k) => !hits.includes(k));
     const score = roundHalfEven((100 * hits.length) / Math.max(uniqueKw.length, 1));
@@ -826,6 +832,13 @@
       const select = () => {
         selectedSlug = job.slug;
         renderRanker();
+        if (window.matchMedia("(max-width: 980px)").matches) {
+          const detail = document.getElementById("detail-card");
+          if (detail && !detail.classList.contains("hidden")) {
+            const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            detail.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+          }
+        }
       };
       card.addEventListener("click", select);
       card.addEventListener("keydown", (e) => {

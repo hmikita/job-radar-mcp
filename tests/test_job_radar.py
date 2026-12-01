@@ -335,3 +335,40 @@ def test_score_deduplicates_keywords_and_match_profile_rejects_empty(offline):
     assert m["score"] == 100
     with pytest.raises(job_radar.ToolError):
         job_radar.match_profile(URL, [" ", ""])
+
+
+def test_parse_listing_handles_null_jsonld_fields():
+    page = (
+        '<script type="application/ld+json">'
+        '{"@type": "JobPosting", "title": null, "description": null, '
+        '"datePosted": null, "validThrough": null, "employmentType": null}'
+        "</script>"
+    )
+    job = job_radar.parse_listing(page, "https://www.cvkeskus.ee/null-1000001")
+    assert job["title"] == ""
+    assert job["posted"] == ""
+    assert job["valid_through"] == ""
+    assert job["employment_type"] == ""
+    assert job["bullet_points"] == []
+
+
+@pytest.mark.parametrize(
+    ("text", "keyword", "expected"),
+    [
+        ("arendame javascript ja typescript rakendusi", "Java", False),
+        ("arendame javas ja kotlini teenuseid", "Java", True),
+        ("kogemus javaga tootmises", "Java", True),
+        ("reactive programming ja rxjs", "React", False),
+        ("kogemus reacti ja typescriptiga", "React", True),
+        ("reactis ehitatud kasutajaliides", "React", True),
+        ("highly scalable cloud architecture", "Scala", False),
+        ("ehitame scalas andmetorusid", "Scala", True),
+        ("restore backups and restructure pipelines", "REST", False),
+        ("ehitame rest api teenuseid", "REST", True),
+        ("redistribute load across nodes", "Redis", False),
+        ("vahemälu redises", "Redis", True),
+        ("kogemus machine\nlearning ja\u00a0deep\u00a0learning mudelitega", "machine learning", True),
+    ],
+)
+def test_exact_tech_and_whitespace_matching(text, keyword, expected):
+    assert job_radar._contains(text, keyword) is expected
