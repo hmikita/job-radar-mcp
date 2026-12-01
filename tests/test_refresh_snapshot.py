@@ -30,13 +30,21 @@ def _page(company, title="Arendaja", valid_through="2026-12-31", bullets=BULLETS
     ).encode()
 
 
-def _site(monkeypatch, ads, listing_order=None):
-    """Serve one IT listing page with `ads` ({slug: page bytes or HTTP status}). Returns the requested URLs."""
-    listing = "".join(f'<a href="/{s}">x</a>' for s in (listing_order or ads)).encode()
-    category = f"{job_radar.BASE}/{job_radar.CATEGORIES['it']}"
-    routes = {f"{category}?start=0": (200, None, listing), f"{category}?start=25": (200, None, b"")}
-    for slug, page in ads.items():
-        routes[f"{job_radar.BASE}/{slug}"] = (page, None, b"") if isinstance(page, int) else (200, None, page)
+def _site(monkeypatch, ads, listing_order=None, other=None):
+    """Serve one IT listing page with `ads` ({slug: page bytes or HTTP status}). Returns the requested URLs.
+
+    `other` maps a non-IT category key to its own ads; every category not served has an empty listing.
+    """
+    routes = {}
+    for key, category_ads, order in [("it", ads, listing_order), *((k, v, None) for k, v in (other or {}).items())]:
+        category = f"{job_radar.BASE}/{job_radar.CATEGORIES[key]}"
+        listing = "".join(f'<a href="/{s}">x</a>' for s in (order or category_ads)).encode()
+        routes[f"{category}?start=0"] = (200, None, listing)
+        for slug, page in category_ads.items():
+            routes[f"{job_radar.BASE}/{slug}"] = (page, None, b"") if isinstance(page, int) else (200, None, page)
+    for key, slug in job_radar.CATEGORIES.items():
+        for start in (0, 25, 50, 75):
+            routes.setdefault(f"{job_radar.BASE}/{slug}?start={start}", (200, None, b""))
     return _fake_server(monkeypatch, routes)
 
 
@@ -55,7 +63,8 @@ def test_snapshot_structure(offline, monkeypatch):
     assert snapshot["source"] == "cvkeskus.ee"
     job = snapshot["jobs"][0]
     assert job["url"] == f"{job_radar.BASE}/{job['slug']}"
-    assert set(job) == set(job_radar.Job.__annotations__) | {"slug"}
+    assert set(job) == set(job_radar.Job.__annotations__) | {"slug", "sector", "category"}
+    assert (job["sector"], job["category"]) == ("it", "it")
     assert (job["company"], job["posted"], job["valid_through"]) == ("Firma1 OÜ", "2026-11-25", "2026-12-31")
     assert job["bullet_points"] == BULLETS
 
@@ -154,6 +163,7 @@ def test_contact_details_are_not_republished(offline, monkeypatch):
         "Helista 5123-4567 või tule külla",
         "Kontori number 612-3456 Tallinnas",
         "Mobiil 51 23 45 67 lisaküsimusteks",
+        "Lisainfo töö kohta: joel.sarv[ätt]err.ee",
     ]
     keep = [
         "Palgavahemik on 3000 - 4500 € kuus",
@@ -342,3 +352,235 @@ def test_translation_errors_and_pii_leaks_are_failsafe():
 def test_translation_opener_disables_redirects():
     handlers = [h for h in refresh_snapshot._TRANSLATION_OPENER.handlers if isinstance(h, urllib.request.HTTPRedirectHandler)]
     assert [type(h) for h in handlers] == [refresh_snapshot._NoRedirectHandler]
+
+
+# --- v0.5.0: multi-sector snapshot and bidirectional translation -------------------------------------------------
+
+BAR_BULLETS = ["Valmistad kokteile ja teenindad külalisi", "Töötad vahetustega Tallinna kesklinnas", "Hoolitsed baari puhtuse ja varu eest"]
+
+
+def test_sector_definitions_use_real_categories_and_the_agreed_limits():
+    assert list(refresh_snapshot.SECTORS) == ["it", "hospitality", "service_sales", "logistics_industry", "office_finance"]
+    assert {c for cats, _ in refresh_snapshot.SECTORS.values() for c in cats} <= set(job_radar.CATEGORIES)
+    assert refresh_snapshot.SECTORS["hospitality"] == (("toitlustus", "turism"), 25)
+    assert refresh_snapshot.SECTORS["service_sales"] == (("klienditeenindus", "muuk"), 20)
+    assert refresh_snapshot.SECTORS["logistics_industry"] == (("logistika", "tootmine", "ehitus"), 20)
+    assert refresh_snapshot.SECTORS["office_finance"] == (("assisteerimine", "finants", "turundus"), 15)
+    assert sum(limit for _, limit in refresh_snapshot.SECTORS.values()) <= 120
+
+
+def test_every_sector_is_collected_tagged_and_deduplicated_by_url(offline, monkeypatch):
+    it = _good_ads(3)
+    shared = "baarmen-tallinnas-baar-ou-1000500"
+    other = {
+        "toitlustus": {shared: _page("Baar OÜ", "Baarmen", bullets=BAR_BULLETS), "kokk-pood-1000501": _page("Kokk OÜ", "Kokk", bullets=BAR_BULLETS)},
+        "turism": {shared: _page("Baar OÜ", "Baarmen", bullets=BAR_BULLETS), "hotell-vastuvott-1000502": _page("Hotell OÜ", "Vastuvõtt", bullets=BAR_BULLETS)},
+        "muuk": {"muugiesindaja-kauplus-1000503": _page("Kauplus OÜ", "Müügiesindaja", bullets=BAR_BULLETS)},
+        "logistika": {"laotootaja-ladu-1000504": _page("Ladu OÜ", "Laotööline", bullets=BAR_BULLETS)},
+        "finants": {"raamatupidaja-firma-1000505": _page("Firma OÜ", "Raamatupidaja", bullets=BAR_BULLETS)},
+    }
+    requested = _site(monkeypatch, _good_ads(3) | it, other=other)
+    jobs = refresh_snapshot.build_snapshot(NOW)["jobs"]
+    tags = {job["slug"]: (job["sector"], job["category"]) for job in jobs}
+    assert tags[shared] == ("hospitality", "toitlustus")  # first category wins, listed once
+    assert tags["hotell-vastuvott-1000502"] == ("hospitality", "turism")
+    assert tags["muugiesindaja-kauplus-1000503"] == ("service_sales", "muuk")
+    assert tags["laotootaja-ladu-1000504"] == ("logistics_industry", "logistika")
+    assert tags["raamatupidaja-firma-1000505"] == ("office_finance", "finants")
+    assert {tags[s] for s in tags if s.startswith("python-arendaja")} == {("it", "it")}
+    assert len({job["url"] for job in jobs}) == len(jobs)
+    assert requested.count(f"{job_radar.BASE}/{shared}") == 1  # fetched once even though two categories list it
+    assert [job["sector"] for job in jobs] == sorted((job["sector"] for job in jobs), key=list(refresh_snapshot.SECTORS).index)
+
+
+def test_non_it_sectors_skip_the_it_relevance_filter_and_cap_ads_per_company(offline, monkeypatch):
+    other = {"toitlustus": {f"kelner-restoran-{1000600 + i}": _page("Sama OÜ", "Kelner", bullets=BAR_BULLETS) for i in range(5)}}
+    _site(monkeypatch, _good_ads(3), other=other)
+    hospitality = [job for job in refresh_snapshot.build_snapshot(NOW)["jobs"] if job["sector"] == "hospitality"]
+    assert len(hospitality) == refresh_snapshot.MAX_PER_COMPANY  # "kelner" has relevance 0 but is kept; 3 per company
+
+
+def test_sector_limit_and_category_interleaving(offline, monkeypatch):
+    monkeypatch.setitem(refresh_snapshot.SECTORS, "hospitality", (("toitlustus", "turism"), 4))
+    other = {
+        "toitlustus": {f"kokk-a{i}-{1000700 + i}": _page(f"Toit{i} OÜ", "Kokk", bullets=BAR_BULLETS) for i in range(6)},
+        "turism": {f"hotell-b{i}-{1000710 + i}": _page(f"Hotell{i} OÜ", "Hotell", bullets=BAR_BULLETS) for i in range(6)},
+    }
+    _site(monkeypatch, _good_ads(3), other=other)
+    hospitality = [job for job in refresh_snapshot.build_snapshot(NOW)["jobs"] if job["sector"] == "hospitality"]
+    assert [job["category"] for job in hospitality] == ["toitlustus", "turism", "toitlustus", "turism"]
+
+
+def test_site_error_in_a_non_it_category_keeps_the_old_snapshot(offline, monkeypatch, tmp_path):
+    ads = _good_ads(3)
+    other = {"toitlustus": {"kelner-viga-1000800": 503}}
+    _site(monkeypatch, ads, other=other)
+    _assert_preserved(*_run_main(tmp_path))
+
+
+EN_ENTRY = {
+    "url": f"{job_radar.BASE}/ml-engineer-bolt-1000001",
+    "title": "Senior ML Engineer",
+    "bullet_points": ["Design and build scalable ML services.", "Own reliability and cost of the platform."],
+}
+ET_ENTRY = {
+    "url": f"{job_radar.BASE}/ai-arendaja-1000002",
+    "title": "AI-arendaja",
+    "bullet_points": ["Ehitad Pythonis AI-agente ja API-sid.", "Töötad koos meeskonnaga Tallinnas."],
+}
+
+
+def test_needs_estonian_translation_is_the_complement_of_estonian_and_skips_cyrillic():
+    assert refresh_snapshot.needs_estonian_translation(EN_ENTRY["title"], EN_ENTRY["bullet_points"]) is True
+    assert refresh_snapshot.needs_estonian_translation(ET_ENTRY["title"], ET_ENTRY["bullet_points"]) is False
+    assert refresh_snapshot.needs_estonian_translation("Продавец-консультант", ["Работа в магазине, полный день."]) is False
+    assert refresh_snapshot.needs_english_translation("KLIENDITEENINDAJA", ["Pakume paindlikku töögraafikut ja koolitust."]) is True
+
+
+def test_english_ads_get_estonian_translations_and_estonian_ads_get_english_ones():
+    et_calls, en_calls = [], []
+
+    def to_et(lines):
+        et_calls.append(lines)
+        return ["Vanem ML-insener", "Projekteeri ja ehita skaleeritavaid ML-teenuseid.", "Vastutad platvormi töökindluse ja kulu eest."]
+
+    def to_en(lines):
+        en_calls.append(lines)
+        return ["AI Developer", "Build AI agents and APIs in Python.", "Work with the team in Tallinn."]
+
+    jobs = [dict(EN_ENTRY), dict(ET_ENTRY)]
+    jobs = refresh_snapshot.attach_english_translations(jobs, translator=to_en)
+    jobs = refresh_snapshot.attach_estonian_translations(jobs, translator=to_et)
+    assert len(en_calls) == len(et_calls) == 1
+    assert en_calls[0][0] == "AI-arendaja" and et_calls[0][0] == "Senior ML Engineer"  # each direction gets only its own ads
+    en_ad, et_ad = jobs
+    assert "title_en" not in en_ad and en_ad["title_et"] == "Vanem ML-insener" and len(en_ad["bullet_points_et"]) == 2
+    assert "title_et" not in et_ad and et_ad["title_en"] == "AI Developer" and len(et_ad["bullet_points_en"]) == 2
+    assert refresh_snapshot.coverage_summary(jobs) == "translated ET->EN: 1/1, EN->ET: 1/1"
+
+
+def test_estonian_translations_reject_pii_urls_length_and_bad_shape():
+    for bad in [
+        ["Vanem insener", "Saada CV recruiter@example.com", "Vastutad platvormi eest."],
+        ["Vanem insener +372 5123 4567", "Projekteeri teenuseid.", "Vastutad platvormi eest."],
+        ["A" * 500, "Projekteeri teenuseid.", "Vastutad platvormi eest."],
+        ["Vanem insener", "Vaata https://evil.example.com/phish", "Vastutad platvormi eest."],
+        ["Vanem insener", "Projekteeri teenuseid."],  # wrong count
+        ["Vanem insener", "", "Vastutad platvormi eest."],  # blank line
+    ]:
+        out = refresh_snapshot.attach_estonian_translations([dict(EN_ENTRY)], translator=lambda _l, b=bad: b)
+        assert "title_et" not in out[0] and "bullet_points_et" not in out[0], bad
+
+    def failing(lines):
+        raise RuntimeError("api down")
+
+    assert "title_et" not in refresh_snapshot.attach_estonian_translations([dict(EN_ENTRY)], translator=failing)[0]
+
+
+def test_translation_cache_preserves_both_directions_and_skips_the_api(tmp_path):
+    snapshot = {
+        "jobs": [
+            {**ET_ENTRY, "title_en": "AI Developer", "bullet_points_en": ["Build AI agents and APIs in Python.", "Work with the team in Tallinn."]},
+            {**EN_ENTRY, "title_et": "Vanem ML-insener", "bullet_points_et": ["Projekteeri ML-teenuseid.", "Vastutad platvormi eest."]},
+            {**EN_ENTRY, "url": f"{job_radar.BASE}/poisoned-1000003", "title_et": "Insener +372 5123 4567", "bullet_points_et": ["a", "b"]},
+        ]
+    }
+    path = tmp_path / "jobs_snapshot.json"
+    path.write_text(json.dumps(snapshot), encoding="utf-8")
+    cache = refresh_snapshot.load_translation_cache(path)
+    assert set(cache) == {ET_ENTRY["url"], EN_ENTRY["url"]}  # poisoned entry never enters the cache
+    assert "title_en" in cache[ET_ENTRY["url"]] and "title_et" not in cache[ET_ENTRY["url"]]
+    assert "title_et" in cache[EN_ENTRY["url"]]
+
+    def must_not_run(_lines):
+        raise AssertionError("cached ads must not be translated again")
+
+    jobs = [dict(ET_ENTRY), dict(EN_ENTRY)]
+    jobs = refresh_snapshot.attach_english_translations(jobs, cache=cache, translator=must_not_run)
+    jobs = refresh_snapshot.attach_estonian_translations(jobs, cache=cache, translator=must_not_run)
+    assert jobs[0]["title_en"] == "AI Developer" and jobs[1]["title_et"] == "Vanem ML-insener"
+    # A changed ad text invalidates the cached translation.
+    changed = dict(EN_ENTRY, bullet_points=["Something new entirely.", "Own reliability and cost of the platform."])
+    out = refresh_snapshot.attach_estonian_translations([changed], cache=cache, translator=lambda _l: None)
+    assert "title_et" not in out[0]
+
+
+def test_default_translators_use_the_right_language_pair(monkeypatch):
+    sent = []
+
+    def fake_deepl(lines, key, source, target):
+        sent.append((source, target))
+        return lines
+
+    monkeypatch.setattr(refresh_snapshot, "_translate_deepl", fake_deepl)
+    monkeypatch.setenv("DEEPL_API_KEY", "k:fx")
+    refresh_snapshot._default_translator("en")(["x"])
+    refresh_snapshot._default_translator("et")(["x"])
+    assert sent == [("ET", "EN-GB"), ("EN", "ET")]
+    monkeypatch.delenv("DEEPL_API_KEY")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert refresh_snapshot._default_translator("et") is None
+
+
+def test_deepl_and_gemini_requests_name_source_and_target(monkeypatch):
+    bodies = []
+
+    class Resp:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self, _n):
+            return json.dumps(self.payload).encode()
+
+    def fake_open(req, timeout):
+        bodies.append((req.full_url, json.loads(req.data)))
+        if "deepl" in req.full_url:
+            return Resp({"translations": [{"text": "Tere"}]})
+        return Resp({"candidates": [{"content": {"parts": [{"text": json.dumps(["Tere"])}]}}]})
+
+    monkeypatch.setattr(refresh_snapshot._TRANSLATION_OPENER, "open", fake_open)
+    refresh_snapshot._translate_deepl(["Hello"], "k:fx", "EN", "ET")
+    refresh_snapshot._translate_gemini(["Hello"], "k", "EN", "ET")
+    assert (bodies[0][1]["source_lang"], bodies[0][1]["target_lang"]) == ("EN", "ET")
+    assert "English job ad lines into natural, concise Estonian" in bodies[1][1]["contents"][0]["parts"][0]["text"]
+
+
+def test_strict_translations_flag_keeps_the_old_snapshot_when_coverage_is_incomplete(offline, frozen_clock, monkeypatch, tmp_path, capsys):
+    _site(monkeypatch, _good_ads(3))
+    monkeypatch.delenv("DEEPL_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    path = tmp_path / "jobs_snapshot.json"
+    path.write_text(OLD_SNAPSHOT, encoding="utf-8")
+    assert refresh_snapshot.main(path, strict_translations=True) != 0
+    captured = capsys.readouterr().err
+    assert path.read_text(encoding="utf-8") == OLD_SNAPSHOT
+    assert "translated ET->EN: 0/3, EN->ET: 0/0" in captured
+    assert "--strict-translations" in captured
+    # Without the flag the same run succeeds and still logs the summary.
+    _site(monkeypatch, _good_ads(3))
+    assert refresh_snapshot.main(path) == 0
+    assert "translated ET->EN: 0/3, EN->ET: 0/0" in capsys.readouterr().err
+
+
+def test_committed_snapshot_is_multi_sector_and_fully_translated():
+    snapshot = json.loads(refresh_snapshot.SNAPSHOT_PATH.read_text(encoding="utf-8"))
+    jobs = snapshot["jobs"]
+    assert {job["sector"] for job in jobs} == set(refresh_snapshot.SECTORS)
+    for job in jobs:
+        assert job["sector"] in refresh_snapshot.SECTORS
+        assert job["category"] in refresh_snapshot.SECTORS[job["sector"]][0]
+    cov = refresh_snapshot.translation_coverage(jobs)
+    assert cov["en"][0] == cov["en"][1] > 0, f"ET ads without an English translation: {cov['en']}"
+    assert cov["et"][0] == cov["et"][1] > 0, f"EN ads without an Estonian translation: {cov['et']}"
+    for job in jobs:
+        for suffix in ("en", "et"):
+            if f"title_{suffix}" in job or f"bullet_points_{suffix}" in job:
+                assert refresh_snapshot.is_valid_translation(
+                    job["title"], job["bullet_points"], job.get(f"title_{suffix}"), job.get(f"bullet_points_{suffix}")
+                )

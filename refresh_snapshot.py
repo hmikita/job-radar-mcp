@@ -9,6 +9,7 @@ leaves the existing snapshot file untouched.
 
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import http.client
 import json
@@ -26,9 +27,20 @@ import job_radar
 SNAPSHOT_PATH = pathlib.Path(__file__).resolve().parent / "docs" / "jobs_snapshot.json"
 SOURCE = "cvkeskus.ee"
 MIN_JOBS = 3
-MAX_JOBS = 30
+MAX_JOBS = 30  # the IT sector limit
 MAX_PER_COMPANY = 3
-MAX_DETAIL_REQUESTS = 60
+MAX_DETAIL_REQUESTS = 60  # the IT sector budget; other sectors get SECTOR_DETAIL_SLACK extra requests over their limit
+SECTOR_DETAIL_SLACK = 10
+NON_IT_PAGES = 3  # listing pages (25 ads each) read per non-IT category
+# Web-demo sectors, in display order: key -> (job_radar.CATEGORIES keys, max ads). "it" is the only sector that
+# uses the IT relevance filter; every other sector takes its categories' ads in listing order, interleaved.
+SECTORS: dict[str, tuple[tuple[str, ...], int]] = {
+    "it": (("it",), MAX_JOBS),
+    "hospitality": (("toitlustus", "turism"), 25),
+    "service_sales": (("klienditeenindus", "muuk"), 20),
+    "logistics_industry": (("logistika", "tootmine", "ehitus"), 20),
+    "office_finance": (("assisteerimine", "finants", "turundus"), 15),
+}
 # An ad with fewer lines is usually just an image or a PDF, with nothing to score.
 MIN_BULLETS = job_radar.LOW_TEXT_BULLETS
 PAGES = 6
@@ -47,7 +59,7 @@ IT_TOKENS = {
 # Recruiter e-mail addresses (including "(at)" / "[at]" / "at" + "[dot]") and phone numbers (international or
 # Estonian local with spaces/hyphens/dots) are personal data, so such lines are not republished.
 CONTACT = re.compile(
-    r"[\w.+-]+(?:\s*@\s*|\s*[\(\[]\s*at\s*[\)\]]\s*|\s+at\s+)[\w-]+(?:\s*(?:\.|[\(\[]\s*dot\s*[\)\]])\s*[\w-]+)+"
+    r"[\w.+-]+(?:\s*@\s*|\s*[\(\[]\s*(?:at|ätt?)\s*[\)\]]\s*|\s+at\s+)[\w-]+(?:\s*(?:\.|[\(\[]\s*dot\s*[\)\]])\s*[\w-]+)+"
     r"|\+\d{3}[\d ().\-]{6,}"
     r"|(?<!\d)\d{7,8}(?!\d)"
     r"|(?<!\d)5\d{3}[ .-]\d{4}(?!\d)(?!\s*(?:€|eur\b))"
@@ -61,9 +73,13 @@ _ET_DIACRITICS = re.compile(r"[õäöüÕÄÖÜ]")
 _ET_STOPWORDS = re.compile(
     r"\b(?:ja|ning|või|kogemus|kogemust|töö|arendaja|arendamine|arendad|insener|spetsialist|ettevõtte|oskus|oskust"
     r"|tundmine|tundmist|meeskonna|tiimiga|võimalus|võimalust|kasuks|oled|sul|sinu|töötad|lood|ehitad|haldad"
-    r"|haldamine|juurutamine|tarkvara|andmebaaside|süsteemide|keskkonnas|tööaeg|palk)\b",
+    r"|haldamine|juurutamine|tarkvara|andmebaaside|süsteemide|keskkonnas|tööaeg|palk"
+    r"|pakume|meie|klientide|kliendiga|kliente|klienditeenindus|vahetus|vahetustes|tööle|töötaja|töötasu|ülesanded"
+    r"|nõuded|vastutus|eelis|soovitavalt|kohustuslik|valmistad|teenindad|vajalik|hea|meeskond|meeskonda|oskused"
+    r"|kogemusega|täistööaeg|osaline|vene|inglise|keele|keeles|tasu|töökoht|ettevõttes|soovi|pakkuda|vastu)\b",
     flags=re.I,
 )
+_CYRILLIC = re.compile(r"[\u0400-\u04ff]")
 _URL_PATTERN = re.compile(r"(?:https?://|www\.)\S+", flags=re.I)
 TRANSLATION_MAX_BYTES = 512_000
 
@@ -117,8 +133,22 @@ def needs_english_translation(title: str, bullets: list[str]) -> bool:
     return bool(_ET_DIACRITICS.search(sample) and et_words)
 
 
+def needs_estonian_translation(title: str, bullets: list[str]) -> bool:
+    """Return True for an ad that is neither Estonian nor Cyrillic (Russian), i.e. an English ad."""
+    if needs_english_translation(title, bullets):
+        return False
+    return not _CYRILLIC.search(f"{title} " + " ".join(bullets))
+
+
+# Translation directions: field suffix of the translated fields, source and target languages.
+DIRECTIONS = {
+    "en": {"source": "ET", "target": "EN-GB", "needed": needs_english_translation},
+    "et": {"source": "EN", "target": "ET", "needed": needs_estonian_translation},
+}
+
+
 def load_translation_cache(path: pathlib.Path) -> dict[str, dict]:
-    """Reuse existing EN translations for unchanged ads (re-validated for PII/length/URLs)."""
+    """Reuse existing ET->EN and EN->ET translations for unchanged ads (re-validated for PII/length/URLs)."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -130,26 +160,22 @@ def load_translation_cache(path: pathlib.Path) -> dict[str, dict]:
         url = job.get("url")
         title = job.get("title")
         bullets = job.get("bullet_points")
-        title_en = job.get("title_en")
-        bullets_en = job.get("bullet_points_en")
-        if (
-            isinstance(url, str)
-            and isinstance(title, str)
-            and isinstance(bullets, list)
-            and is_valid_translation(title, bullets, title_en, bullets_en)
-        ):
-            cache[url] = {
-                "title": title,
-                "bullet_points": bullets,
-                "title_en": title_en.strip(),
-                "bullet_points_en": [b.strip() for b in bullets_en],
-            }
+        if not (isinstance(url, str) and isinstance(title, str) and isinstance(bullets, list)):
+            continue
+        entry: dict = {"title": title, "bullet_points": bullets}
+        for suffix in DIRECTIONS:
+            t_new, b_new = job.get(f"title_{suffix}"), job.get(f"bullet_points_{suffix}")
+            if is_valid_translation(title, bullets, t_new, b_new):
+                entry[f"title_{suffix}"] = t_new.strip()
+                entry[f"bullet_points_{suffix}"] = [b.strip() for b in b_new]
+        if len(entry) > 2:
+            cache[url] = entry
     return cache
 
 
-def _translate_deepl(lines: list[str], api_key: str) -> list[str]:
+def _translate_deepl(lines: list[str], api_key: str, source_lang: str = "ET", target_lang: str = "EN-GB") -> list[str]:
     endpoint = "https://api-free.deepl.com/v2/translate" if api_key.endswith(":fx") else "https://api.deepl.com/v2/translate"
-    body = json.dumps({"text": lines, "source_lang": "ET", "target_lang": "EN-GB"}).encode("utf-8")
+    body = json.dumps({"text": lines, "source_lang": source_lang, "target_lang": target_lang}).encode("utf-8")
     req = urllib.request.Request(
         endpoint,
         data=body,
@@ -174,12 +200,17 @@ def _translate_deepl(lines: list[str], api_key: str) -> list[str]:
     return out
 
 
-def _translate_gemini(lines: list[str], api_key: str) -> list[str]:
+_GEMINI_LANGUAGES = {"ET": "Estonian", "EN": "English", "EN-GB": "English"}
+
+
+def _translate_gemini(lines: list[str], api_key: str, source_lang: str = "ET", target_lang: str = "EN-GB") -> list[str]:
     endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
     prompt = (
-        "Translate this JSON array of Estonian IT job ad lines into natural, concise English. "
-        "Keep all technical names and acronyms unchanged (AI, MCP, API, SQL, ERP, Python, Java, C#, .NET, "
+        f"Translate this JSON array of {_GEMINI_LANGUAGES[source_lang]} job ad lines into natural, concise "
+        f"{_GEMINI_LANGUAGES[target_lang]}. "
+        "Keep all company, product and technical names and acronyms unchanged (AI, MCP, API, SQL, ERP, Python, Java, C#, .NET, "
         "Kubernetes, Docker, AWS, CI/CD, React, Node.js, TypeScript, Linux, Git, PostgreSQL). "
+        "Do not add e-mail addresses, phone numbers or links. "
         "Return ONLY a JSON array of strings with the exact same length and order.\n"
         + json.dumps(lines, ensure_ascii=False)
     )
@@ -209,28 +240,28 @@ def _translate_gemini(lines: list[str], api_key: str) -> list[str]:
     return [x.strip() for x in out]
 
 
-def _default_translator():
+def _default_translator(suffix: str = "en"):
+    """A one-argument translator for ET->EN (suffix "en") or EN->ET (suffix "et"), or None without an API key."""
+    direction = DIRECTIONS[suffix]
+    source, target = direction["source"], direction["target"]
     deepl_key = os.environ.get("DEEPL_API_KEY", "").strip()
     if deepl_key:
-        return lambda lines: _translate_deepl(lines, deepl_key)
+        return lambda lines: _translate_deepl(lines, deepl_key, source, target)
     gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if gemini_key:
-        return lambda lines: _translate_gemini(lines, gemini_key)
+        return lambda lines: _translate_gemini(lines, gemini_key, source, target)
     return None
 
 
-def attach_english_translations(
-    jobs: list[dict],
-    cache: dict[str, dict] | None = None,
-    translator=None,
-) -> list[dict]:
-    """Attach title_en + bullet_points_en to Estonian ads (reusing validated cache; fail-safe on errors)."""
+def _attach_translations(jobs: list[dict], suffix: str, cache: dict[str, dict] | None, translate_fn) -> list[dict]:
+    """Attach title_<suffix> + bullet_points_<suffix> to the ads that need them (validated cache first; fail-safe)."""
     cache = cache or {}
-    translate_fn = translator if translator is not None else _default_translator()
+    needed = DIRECTIONS[suffix]["needed"]
+    t_key, b_key = f"title_{suffix}", f"bullet_points_{suffix}"
     enriched: list[dict] = []
     for job in jobs:
         entry = dict(job)
-        if not needs_english_translation(entry["title"], entry["bullet_points"]):
+        if not needed(entry["title"], entry["bullet_points"]):
             enriched.append(entry)
             continue
         cached = cache.get(entry["url"])
@@ -238,25 +269,59 @@ def attach_english_translations(
             cached
             and cached["title"] == entry["title"]
             and cached["bullet_points"] == entry["bullet_points"]
-            and is_valid_translation(entry["title"], entry["bullet_points"], cached.get("title_en"), cached.get("bullet_points_en"))
+            and is_valid_translation(entry["title"], entry["bullet_points"], cached.get(t_key), cached.get(b_key))
         ):
-            entry["title_en"] = cached["title_en"].strip()
-            entry["bullet_points_en"] = [b.strip() for b in cached["bullet_points_en"]]
+            entry[t_key] = cached[t_key].strip()
+            entry[b_key] = [b.strip() for b in cached[b_key]]
             enriched.append(entry)
             continue
         if translate_fn is not None:
             try:
                 translated = translate_fn([entry["title"], *entry["bullet_points"]])
                 if isinstance(translated, list) and len(translated) == len(entry["bullet_points"]) + 1:
-                    t_en = translated[0].strip() if isinstance(translated[0], str) else ""
-                    b_en = [b.strip() if isinstance(b, str) else "" for b in translated[1:]]
-                    if is_valid_translation(entry["title"], entry["bullet_points"], t_en, b_en):
-                        entry["title_en"] = t_en
-                        entry["bullet_points_en"] = b_en
+                    t_new = translated[0].strip() if isinstance(translated[0], str) else ""
+                    b_new = [b.strip() if isinstance(b, str) else "" for b in translated[1:]]
+                    if is_valid_translation(entry["title"], entry["bullet_points"], t_new, b_new):
+                        entry[t_key] = t_new
+                        entry[b_key] = b_new
             except Exception as exc:  # fail-safe: never abort snapshot refresh due to optional translation
                 print(f"translation skipped for {entry['url']}: {exc}", file=sys.stderr)
         enriched.append(entry)
     return enriched
+
+
+def attach_english_translations(
+    jobs: list[dict],
+    cache: dict[str, dict] | None = None,
+    translator=None,
+) -> list[dict]:
+    """Attach title_en + bullet_points_en to Estonian ads (ET -> EN)."""
+    translate_fn = translator if translator is not None else _default_translator("en")
+    return _attach_translations(jobs, "en", cache, translate_fn)
+
+
+def attach_estonian_translations(
+    jobs: list[dict],
+    cache: dict[str, dict] | None = None,
+    translator=None,
+) -> list[dict]:
+    """Attach title_et + bullet_points_et to English ads (EN -> ET)."""
+    translate_fn = translator if translator is not None else _default_translator("et")
+    return _attach_translations(jobs, "et", cache, translate_fn)
+
+
+def translation_coverage(jobs: list[dict]) -> dict[str, tuple[int, int]]:
+    """{"en": (translated, needed), "et": (translated, needed)}: how many ads that need each direction have it."""
+    out: dict[str, tuple[int, int]] = {}
+    for suffix, direction in DIRECTIONS.items():
+        needed = [j for j in jobs if direction["needed"](j["title"], j["bullet_points"])]
+        out[suffix] = (sum(1 for j in needed if j.get(f"title_{suffix}")), len(needed))
+    return out
+
+
+def coverage_summary(jobs: list[dict]) -> str:
+    cov = translation_coverage(jobs)
+    return f"translated ET->EN: {cov['en'][0]}/{cov['en'][1]}, EN->ET: {cov['et'][0]}/{cov['et'][1]}"
 
 
 def relevance(slug: str) -> int:
@@ -284,6 +349,21 @@ def find_candidates() -> list[dict]:
     return sorted(relevant, key=lambda ad: relevance(ad["slug"]), reverse=True)  # stable: ties keep site order
 
 
+def find_sector_candidates(categories: tuple[str, ...]) -> list[dict]:
+    """All ads of the given categories without an IT filter, interleaved so no category crowds out the others.
+
+    Each ad carries the job_radar.CATEGORIES key it was found under as "category".
+    """
+    per_category = [
+        [{**ad, "category": category} for ad in job_radar.search_jobs(category, None, NON_IT_PAGES)]
+        for category in categories
+    ]
+    merged: list[dict] = []
+    for rank in range(max(map(len, per_category), default=0)):
+        merged.extend(ads[rank] for ads in per_category if rank < len(ads))
+    return merged
+
+
 def is_active(valid_through: str, today: dt.date) -> bool:
     """An ad without a readable end date cannot be shown to be active, so it counts as expired."""
     try:
@@ -302,14 +382,23 @@ def snapshot_entry(slug: str, job: job_radar.Job) -> dict:
     }
 
 
-def collect_jobs(today: dt.date) -> list[dict]:
+def _collect_sector(
+    sector: str,
+    candidates: list[dict],
+    limit: int,
+    budget: int,
+    today: dt.date,
+    seen_urls: set[str],
+) -> list[dict]:
     jobs: list[dict] = []
     per_company: dict[str, int] = {}
-    for ad in find_candidates()[:MAX_DETAIL_REQUESTS]:
-        if len(jobs) == MAX_JOBS:
+    requested = 0
+    for ad in candidates:
+        if len(jobs) == limit or requested == budget:
             break
-        if not job_radar.LISTING_URL.fullmatch(ad["url"]):
+        if ad["url"] in seen_urls or not job_radar.LISTING_URL.fullmatch(ad["url"]):
             continue
+        requested += 1
         try:
             job = job_radar.job_details(ad["url"])
         except urllib.error.HTTPError as exc:
@@ -326,7 +415,23 @@ def collect_jobs(today: dt.date) -> list[dict]:
         if len(entry["bullet_points"]) < MIN_BULLETS or per_company.get(company, 0) >= MAX_PER_COMPANY:
             continue
         per_company[company] = per_company.get(company, 0) + 1
-        jobs.append(entry)
+        seen_urls.add(ad["url"])
+        jobs.append({**entry, "sector": sector, "category": ad.get("category", "it")})
+    return jobs
+
+
+def collect_jobs(today: dt.date) -> list[dict]:
+    """Ads of every web-demo sector, tagged with "sector" and "category" and deduplicated by URL across sectors."""
+    jobs: list[dict] = []
+    seen_urls: set[str] = set()
+    for sector, (categories, limit) in SECTORS.items():
+        if sector == "it":
+            candidates = [{**ad, "category": "it"} for ad in find_candidates()]
+            budget = MAX_DETAIL_REQUESTS
+        else:
+            candidates = find_sector_candidates(categories)
+            budget = limit + SECTOR_DETAIL_SLACK
+        jobs.extend(_collect_sector(sector, candidates, limit, budget, today, seen_urls))
     return jobs
 
 
@@ -340,6 +445,7 @@ def build_snapshot(now: dt.datetime, cache_path: pathlib.Path | None = None) -> 
         raise RefreshError(f"only {len(jobs)} usable ads, need at least {MIN_JOBS}")
     cache = load_translation_cache(cache_path) if cache_path else {}
     jobs = attach_english_translations(jobs, cache=cache)
+    jobs = attach_estonian_translations(jobs, cache=cache)
     updated_at = now.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     return {"updated_at": updated_at, "source": SOURCE, "jobs": jobs}
 
@@ -357,11 +463,16 @@ def write_snapshot(snapshot: dict, path: pathlib.Path) -> None:
         pathlib.Path(temp).unlink(missing_ok=True)
 
 
-def main(path: pathlib.Path = SNAPSHOT_PATH) -> int:
+def main(path: pathlib.Path = SNAPSHOT_PATH, strict_translations: bool = False) -> int:
     try:
         snapshot = build_snapshot(dt.datetime.now(dt.timezone.utc), cache_path=path)
     except RefreshError as exc:
         print(f"refresh failed, {path.name} left unchanged: {exc}", file=sys.stderr)
+        return 1
+    print(coverage_summary(snapshot["jobs"]), file=sys.stderr)
+    cov = translation_coverage(snapshot["jobs"])
+    if strict_translations and any(done < total for done, total in cov.values()):
+        print(f"refresh failed, {path.name} left unchanged: --strict-translations and coverage is incomplete", file=sys.stderr)
         return 1
     write_snapshot(snapshot, path)
     print(f"wrote {len(snapshot['jobs'])} ads to {path}")
@@ -369,4 +480,10 @@ def main(path: pathlib.Path = SNAPSHOT_PATH) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--strict-translations",
+        action="store_true",
+        help="fail (and keep the old snapshot) unless every ad has its ET->EN / EN->ET translation; use with an API key",
+    )
+    sys.exit(main(strict_translations=parser.parse_args().strict_translations))

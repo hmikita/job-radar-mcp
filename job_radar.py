@@ -28,7 +28,7 @@ from mcp.types import ToolAnnotations
 try:
     __version__ = importlib.metadata.version("job-radar-mcp")
 except importlib.metadata.PackageNotFoundError:
-    __version__ = "0.4.0"
+    __version__ = "0.5.0"
 
 HOST = "www.cvkeskus.ee"
 BASE = f"https://{HOST}"
@@ -37,7 +37,31 @@ CATEGORIES = {
     "assisteerimine": "toopakkumised-assisteerimise-administreerimise-valdkonnas",
     "muuk": "toopakkumised-muugi-valdkonnas",
     "logistika": "toopakkumised-transpordi-logistika-valdkonnas",
+    "toitlustus": "toopakkumised-toitlustuse-valdkonnas",
+    "turism": "toopakkumised-turismi-hotellinduse-valdkonnas",
+    "klienditeenindus": "toopakkumised-klienditeeninduse-valdkonnas",
+    "ehitus": "toopakkumised-ehituse-kinnisvara-valdkonnas",
+    "tootmine": "toopakkumised-toostuse-tootmise-valdkonnas",
+    "mehaanika": "toopakkumised-mehaanika-tehnika-valdkonnas",
+    "elektroonika": "toopakkumised-elektroonika-telekommunikatsiooni-valdkonnas",
+    "energeetika": "toopakkumised-energeetika-loodusvarade-valdkonnas",
+    "finants": "toopakkumised-finants-raamatupidamise-valdkonnas",
+    "pangandus": "toopakkumised-panganduse-valdkonnas",
+    "turundus": "toopakkumised-turunduse-reklaami-avalike-suhete-valdkonnas",
+    "meedia": "toopakkumised-meedia-loomemajanduse-tolkimise-valdkonnas",
+    "personal": "toopakkumised-koolituse-personalitoo-valdkonnas",
+    "haridus": "toopakkumised-hariduse-teaduse-valdkonnas",
+    "tervishoid": "toopakkumised-tervishoiu-sotsiaaltoo-valdkonnas",
+    "oigus": "toopakkumised-oigusala-valdkonnas",
+    "turva": "toopakkumised-korrakaitse-turva-valdkonnas",
+    "kultuur": "toopakkumised-kultuuri-meelelahutuse-valdkonnas",
+    "pollumajandus": "toopakkumised-pollumajanduse-metsanduse-valdkonnas",
 }
+Category = Literal[
+    "it", "assisteerimine", "muuk", "logistika", "toitlustus", "turism", "klienditeenindus", "ehitus",
+    "tootmine", "mehaanika", "elektroonika", "energeetika", "finants", "pangandus", "turundus", "meedia",
+    "personal", "haridus", "tervishoid", "oigus", "turva", "kultuur", "pollumajandus",
+]
 # \A and \Z prevent trailing newline bypasses; [0-9] prevents non-ASCII Unicode digits.
 LISTING_URL = re.compile(r"\Ahttps://www\.cvkeskus\.ee/[a-z0-9-]+-[0-9]{7}\Z")
 LISTING_HREF = re.compile(r'href="/([a-z0-9-]+-[0-9]{7})"')
@@ -291,6 +315,38 @@ _ALIAS_GROUPS = (
         ("integrat", "liidestus", "liidestam"),
     ),
     (("database", "andmebaas"), ("database", "andmebaas")),
+    # Non-IT sectors. "bar" is deliberately not aliased: "raise the bar" must never match a bartender search.
+    # "server" is deliberately not a waiter keyword either: it would hijack the IT keyword "server".
+    (
+        ("barman", "bartender", "baarmen", "baaridaam", "baariteenindaja"),
+        ("barman", "bartender", "baarmen", "baaridaam", "baariteenind"),
+    ),
+    (("cocktail", "cocktails", "coctail", "coctails", "kokteil", "kokteilid"), ("cocktail", "coctail", "kokteil")),
+    (
+        ("waiter", "waitress", "kelner", "ettekandja", "teenindaja"),
+        ("waiter", "waitress", "kelner", "ettekan", "teenindaj"),
+    ),
+    (("chef", "cook", "kokk", "peakokk"), ("chef", "cook", "kokk", "peakokk")),
+    (("hospitality", "catering", "toitlustus", "hotellindus"), ("hospitality", "catering", "toitlust", "hotell")),
+    (("sales", "müük", "müügijuht"), ("sales", "müügi", "müük")),
+    (
+        ("warehouse", "logistics", "ladu", "laotöö", "logistika"),
+        ("warehouse", "logistic", "ladu", "laotöö", "logistika"),
+    ),
+    (("driver", "autojuht", "kuller"), ("driver", "autojuht", "kuller")),
+    (
+        ("customer support", "customer service", "klienditugi", "klienditeenindus"),
+        ("customer support", "customer service", "klienditug", "klienditeenind"),
+    ),
+    # English equivalents of the non-IT web-demo presets, so English skill lists also hit Estonian ads.
+    (("kitchen", "köök"), ("kitchen", "köök", "köögi", "kööki")),
+    (("menu", "menüü"), ("menu", "menüü")),
+    (("hygiene", "hügieen"), ("hygiene", "hügieen")),
+    (("cashier", "kassa", "kassapidaja"), ("cashier", "kassa", "kassapidaja")),
+    (("shift", "vahetus"), ("shift", "vahetus")),
+    (("consulting", "nõustamine"), ("consulting", "nõustamine")),
+    (("forklift", "tõstuk"), ("forklift", "tõstuk")),
+    (("order picking", "komplekteerimine"), ("order picking", "picking", "komplekteerim")),
 )
 _STEM_ALIASES = {keyword: stems for keywords, stems in _ALIAS_GROUPS for keyword in keywords}
 
@@ -392,12 +448,13 @@ READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=True, idempoten
 
 @mcp.tool(annotations=READ_ONLY)
 def search_jobs(
-    category: Literal["it", "assisteerimine", "muuk", "logistika"],
+    category: Category,
     keywords: list[str] | None = None,
     max_pages: int = 4,
     exclude_keywords: list[str] | None = None,
 ) -> list[dict]:
-    """List job ads in a cvkeskus.ee category. Optional keywords filter on the ad's URL slug (title + company).
+    """List job ads in a cvkeskus.ee category (all 23 categories, e.g. it, toitlustus, turism, muuk, logistika,
+    klienditeenindus, ehitus, tootmine, finants, tervishoid, haridus; see CATEGORIES). Optional keywords filter on the ad's URL slug (title + company).
 
     An ad is kept if any of keywords matches and none of exclude_keywords does. Keywords of up to 3 characters
     match whole slug words only ("ai" also matches "mlai" and "tehisaru"); longer ones also match inside a word.
@@ -439,7 +496,7 @@ def match_profile(url: str, profile_keywords: list[str]) -> Match:
 
 @mcp.tool(annotations=READ_ONLY)
 def rank_jobs(
-    category: Literal["it", "assisteerimine", "muuk", "logistika"],
+    category: Category,
     profile_keywords: list[str],
     keywords: list[str] | None = None,
     max_pages: int = 2,
@@ -447,7 +504,7 @@ def rank_jobs(
     exclude_keywords: list[str] | None = None,
     remote_only: bool = False,
 ) -> Ranking:
-    """Search a category, score every found ad against profile_keywords and return the best ones, highest score first.
+    """Search one of the 23 cvkeskus.ee categories, score every found ad against profile_keywords and return the best ones, highest score first.
 
     Optional keywords pre-filter ads by URL slug. Each uncached ad costs one request (max 1/second), so a broad
     search takes a few minutes; narrow it with keywords or exclude_keywords (slug filter applied before any ad

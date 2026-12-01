@@ -5,24 +5,72 @@
   const BASE = `https://${HOST}`;
   const LISTING_URL = /^https:\/\/www\.cvkeskus\.ee\/[a-z0-9-]+-[0-9]{7}$/;
   const WORD = "\\p{L}\\p{N}_";
-  const TEST_COUNT = 197;
+  const TEST_COUNT = 256;
   const LOW_TEXT_BULLETS = 3;
   const CARD_MAX_TAGS = 4;
   const BULLET_PREVIEW_COUNT = 6;
 
+  const SECTORS = ["all", "it", "hospitality", "service_sales", "logistics_industry", "office_finance"];
+  const SECTOR_LABELS = {
+    all: "sectorAll",
+    it: "sectorIt",
+    hospitality: "sectorHospitality",
+    service_sales: "sectorServiceSales",
+    logistics_industry: "sectorLogisticsIndustry",
+    office_finance: "sectorOfficeFinance",
+  };
+  // Every job.category is a key of job_radar.CATEGORIES (the MCP tools' `category` argument).
+  const CATEGORIES = [
+    "it", "assisteerimine", "muuk", "logistika", "toitlustus", "turism", "klienditeenindus", "ehitus",
+    "tootmine", "mehaanika", "elektroonika", "energeetika", "finants", "pangandus", "turundus", "meedia",
+    "personal", "haridus", "tervishoid", "oigus", "turva", "kultuur", "pollumajandus",
+  ];
+
+  // Estonian skill lists; the non-IT presets have English equivalents that hit the same bilingual alias groups.
   const PRESETS = {
     ai: ["AI", "agent", "MCP", "API", "workflow", "Automation", "Python", "LLM"],
     backend: ["Python", "Java", "SQL", "API", "Kafka", "AWS", "Docker", "CI/CD"],
     devops: ["Kubernetes", "Docker", "AWS", "Linux", "CI/CD", "Terraform", "security"],
     fullstack: ["TypeScript", "React", "Node.js", "SQL", "API", "Git", "C#"],
+    hospitality: ["baarmen", "kokteil", "teenindaja", "kassa", "vahetus"],
+    kitchen: ["kokk", "köök", "menüü", "toitlustus", "hügieen"],
+    sales: ["müük", "klienditeenindus", "CRM", "B2B", "nõustamine"],
+    logistics: ["logistika", "ladu", "tõstuk", "autojuht", "komplekteerimine"],
   };
-
+  const PRESETS_EN = {
+    hospitality: ["bartender", "cocktail", "waiter", "cashier", "shift"],
+    kitchen: ["chef", "kitchen", "menu", "catering", "hygiene"],
+    sales: ["sales", "customer service", "CRM", "B2B", "consulting"],
+    logistics: ["logistics", "warehouse", "forklift", "driver", "order picking"],
+  };
+  const PRESET_SECTOR = {
+    ai: "it",
+    backend: "it",
+    devops: "it",
+    fullstack: "it",
+    hospitality: "hospitality",
+    kitchen: "hospitality",
+    sales: "service_sales",
+    logistics: "logistics_industry",
+  };
   const PRESET_LABELS = {
     ai: "presetAi",
     backend: "presetBackend",
     devops: "presetDevops",
     fullstack: "presetFullstack",
+    hospitality: "presetHospitality",
+    kitchen: "presetKitchen",
+    sales: "presetSales",
+    logistics: "presetLogistics",
   };
+
+  function presetKeywords(key, lang) {
+    return [...((lang === "en" && PRESETS_EN[key]) || PRESETS[key] || [])];
+  }
+
+  function presetsInSector(sector) {
+    return Object.keys(PRESETS).filter((key) => sector === "all" || PRESET_SECTOR[key] === sector);
+  }
 
   const ACRONYMS = new Set([
     "AI", "IT", "ML", "MLAI", "LLM", "MCP", "API", "ERP", "SQL", "AWS", "GCP",
@@ -86,6 +134,38 @@
     [["developer", "arendaja"], ["developer", "arendaja"]],
     [["integration", "integrat", "liidestus", "liidestamine"], ["integrat", "liidestus", "liidestam"]],
     [["database", "andmebaas"], ["database", "andmebaas"]],
+    // Non-IT sectors. "bar" is deliberately not aliased: "raise the bar" must never match a bartender search.
+    // "server" is deliberately not a waiter keyword either: it would hijack the IT keyword "server".
+    [
+      ["barman", "bartender", "baarmen", "baaridaam", "baariteenindaja"],
+      ["barman", "bartender", "baarmen", "baaridaam", "baariteenind"],
+    ],
+    [["cocktail", "cocktails", "coctail", "coctails", "kokteil", "kokteilid"], ["cocktail", "coctail", "kokteil"]],
+    [
+      ["waiter", "waitress", "kelner", "ettekandja", "teenindaja"],
+      ["waiter", "waitress", "kelner", "ettekan", "teenindaj"],
+    ],
+    [["chef", "cook", "kokk", "peakokk"], ["chef", "cook", "kokk", "peakokk"]],
+    [["hospitality", "catering", "toitlustus", "hotellindus"], ["hospitality", "catering", "toitlust", "hotell"]],
+    [["sales", "müük", "müügijuht"], ["sales", "müügi", "müük"]],
+    [
+      ["warehouse", "logistics", "ladu", "laotöö", "logistika"],
+      ["warehouse", "logistic", "ladu", "laotöö", "logistika"],
+    ],
+    [["driver", "autojuht", "kuller"], ["driver", "autojuht", "kuller"]],
+    [
+      ["customer support", "customer service", "klienditugi", "klienditeenindus"],
+      ["customer support", "customer service", "klienditug", "klienditeenind"],
+    ],
+    // English equivalents of the non-IT presets, so EN-mode presets also hit Estonian ads.
+    [["kitchen", "köök"], ["kitchen", "köök", "köögi", "kööki"]],
+    [["menu", "menüü"], ["menu", "menüü"]],
+    [["hygiene", "hügieen"], ["hygiene", "hügieen"]],
+    [["cashier", "kassa", "kassapidaja"], ["cashier", "kassa", "kassapidaja"]],
+    [["shift", "vahetus"], ["shift", "vahetus"]],
+    [["consulting", "nõustamine"], ["consulting", "nõustamine"]],
+    [["forklift", "tõstuk"], ["forklift", "tõstuk"]],
+    [["order picking", "komplekteerimine"], ["order picking", "picking", "komplekteerim"]],
   ];
   const STEM_ALIASES = new Map(
     ALIAS_GROUPS.flatMap(([keywords, stems]) => keywords.map((k) => [k, stems]))
@@ -144,28 +224,43 @@
     return { url: job.url, title: job.title, company: job.company, score, hits, misses, low_text };
   }
 
+  // Translated fields exist for the language opposite the ad's own: title_en/bullet_points_en for Estonian ads
+  // (shown in EN view) and title_et/bullet_points_et for English ads (shown in ET view).
   function displayJob(job, currentLang, showOriginal = false) {
-    const hasEn = Boolean(
-      job &&
-      typeof job.title_en === "string" &&
-      job.title_en.trim() &&
-      Array.isArray(job.bullet_points_en) &&
-      job.bullet_points_en.length
+    const suffix = currentLang === "en" ? "en" : currentLang === "et" ? "et" : null;
+    const title = suffix && job ? job[`title_${suffix}`] : null;
+    const bullets = suffix && job ? job[`bullet_points_${suffix}`] : null;
+    const hasTranslation = Boolean(
+      typeof title === "string" && title.trim() && Array.isArray(bullets) && bullets.length
     );
-    if (currentLang === "en" && hasEn && !showOriginal) {
+    if (hasTranslation && !showOriginal) {
       return {
         ...job,
-        title: job.title_en,
-        bullet_points: job.bullet_points_en,
+        title,
+        bullet_points: bullets,
         hasTranslation: true,
         showingTranslated: true,
       };
     }
     return {
       ...job,
-      hasTranslation: currentLang === "en" && hasEn,
+      hasTranslation,
       showingTranslated: false,
     };
+  }
+
+  // Only recommends presets of the active sector (any sector when it is "all").
+  function betterPreset(rawJob, currentScore, sector = "all", lang = "et") {
+    const best = presetsInSector(sector)
+      .map((key) => ({ key, score: scoreJob(rawJob, presetKeywords(key, lang)).score }))
+      .sort((a, b) => b.score - a.score)[0];
+    return best && best.score >= 50 && best.score - currentScore >= 25 ? best : null;
+  }
+
+  // Which keywords visibly match inside the text that is being displayed (translated or original).
+  function hitsInText(text, keywords) {
+    const haystack = String(text || "").replace(/\s+/g, " ").toLowerCase();
+    return keywords.filter((k) => containsKeyword(haystack, k));
   }
 
   function isAllowlistedUrl(url) {
@@ -239,6 +334,15 @@
       LISTING_URL,
       TEST_COUNT,
       PRESETS,
+      PRESETS_EN,
+      PRESET_SECTOR,
+      SECTORS,
+      CATEGORIES,
+      ALIAS_GROUPS,
+      presetKeywords,
+      presetsInSector,
+      betterPreset,
+      hitsInText,
       normalizeKeywords,
       splitSkillsInput,
       buildKeywordRegex,
@@ -256,8 +360,8 @@
 
   const I18N = {
     et: {
-      docTitle: "Job Radar — Eesti IT-tööpakkumiste nutikas sobivusradar",
-      docDesc: "Avatud lähtekoodiga read-only MCP server Eesti IT-tööpakkumiste otsimiseks, täpseks sobivushindamiseks ja SSRF-kaitseks.",
+      docTitle: "Job Radar — Eesti tööpakkumiste nutikas sobivusradar",
+      docDesc: "Avatud lähtekoodiga read-only MCP server Eesti tööpakkumiste (IT, toitlustus, müük, logistika, kontor) otsimiseks, täpseks sobivushindamiseks ja SSRF-kaitseks.",
       ariaLang: "Keel",
       ariaKeyword: "Lisa oma oskus või kleebi nimekiri",
       ariaDetail: "Rolli ülevaade",
@@ -268,8 +372,8 @@
       githubBtn: " kood",
       themeLight: "Hele",
       themeDark: "Tume",
-      heroTitle: "Leia sobivaimad Eesti IT-tööpakkumised sekunditega",
-      heroSub: "Sisesta oma oskused ja võrdle neid kohe värskete cvkeskus.ee kuulutustega — või ühenda avatud lähtekoodiga MCP-server oma AI-agendiga.",
+      heroTitle: "Leia sobivaimad Eesti tööpakkumised sekunditega",
+      heroSub: "Sisesta oma oskused ja võrdle neid kohe värskete cvkeskus.ee kuulutustega — IT-st toitlustuse, müügi, logistika ja kontorini — või ühenda avatud lähtekoodiga MCP-server oma AI-agendiga.",
       mTests: "automaattesti",
       mZeroVal: "0 LLM",
       mZero: "reeglipõhine skoor",
@@ -284,6 +388,18 @@
       presetBackend: "Backend & pilv",
       presetDevops: "DevOps & turve",
       presetFullstack: "Full-stack & veeb",
+      presetHospitality: "Baarmen & teenindus",
+      presetKitchen: "Kokk & köök",
+      presetSales: "Müük & klienditugi",
+      presetLogistics: "Logistika & ladu",
+      ariaSector: "Valdkond",
+      sectorAll: "Kõik valdkonnad",
+      sectorIt: "IT & tarkvara",
+      sectorHospitality: "Toitlustus & hotellindus",
+      sectorServiceSales: "Teenindus & müük",
+      sectorLogisticsIndustry: "Logistika & tootmine",
+      sectorOfficeFinance: "Kontor & finants",
+      hitsOriginalNote: "Mõned tabamused pärinevad originaalkeelsest tekstist, mida tõlkes ei näidata.",
       shareBtn: "Jaga profiili",
       shareCopied: "Link kopeeritud",
       clearBtn: "Tühjenda",
@@ -320,10 +436,10 @@
       lblBullets: "Peamised punktid",
       showAllBullets: (n) => `Näita kõiki ${n} punkti`,
       showLessBullets: "Näita vähem",
-      translatedNote: "Tõlgitud eesti keelest",
-      showingOriginalNote: "Kuvatakse eestikeelne originaal",
+      translatedNote: "Tõlgitud inglise keelest",
+      showingOriginalNote: "Kuvatakse ingliskeelne originaal",
       viewOriginal: "Vaata originaali",
-      viewEnglish: "Kuva inglise keeles",
+      viewTranslated: "Kuva eesti keeles",
       fullMatch: "100% kattuvus",
       none: "Puudub",
       hintText: (name, score) => `Teine roll sobib paremini: „${name}“ annab sellele kuulutusele ${score}%.`,
@@ -390,8 +506,8 @@
       footerLeft: "Autor: Hendri Mikita · MIT litsents · Andmed: igapäevane cvkeskus.ee hetktõmmis · Ei ole seotud cvkeskus.ee-ga",
     },
     en: {
-      docTitle: "Job Radar — Smart Skill Matcher for Estonian Tech Roles",
-      docDesc: "Open-source read-only MCP server that searches Estonian IT job ads on cvkeskus.ee, scores matches deterministically, and enforces strict SSRF protection.",
+      docTitle: "Job Radar — Smart Skill Matcher for Estonian Jobs",
+      docDesc: "Open-source read-only MCP server that searches Estonian job ads (IT, hospitality, sales, logistics, office) on cvkeskus.ee, scores matches deterministically, and enforces strict SSRF protection.",
       ariaLang: "Language",
       ariaKeyword: "Add your skill or paste a list",
       ariaDetail: "Role overview",
@@ -402,8 +518,8 @@
       githubBtn: " Repo",
       themeLight: "Light",
       themeDark: "Dark",
-      heroTitle: "Find Your Best-Fit Estonian Tech Roles in Seconds",
-      heroSub: "Enter your skills to score live Estonian IT roles from cvkeskus.ee instantly — or connect the open-source MCP server to your AI agent.",
+      heroTitle: "Find Your Best-Fit Estonian Roles in Seconds",
+      heroSub: "Enter your skills to score live Estonian roles from cvkeskus.ee instantly — from IT to hospitality, sales, logistics and office work — or connect the open-source MCP server to your AI agent.",
       mTests: "automated tests",
       mZeroVal: "0 LLM",
       mZero: "deterministic scoring",
@@ -418,6 +534,18 @@
       presetBackend: "Backend & Cloud",
       presetDevops: "DevOps & Security",
       presetFullstack: "Full-Stack & Web",
+      presetHospitality: "Bartender & Service",
+      presetKitchen: "Chef & Kitchen",
+      presetSales: "Sales & Support",
+      presetLogistics: "Logistics & Warehouse",
+      ariaSector: "Sector",
+      sectorAll: "All sectors",
+      sectorIt: "IT & Software",
+      sectorHospitality: "Hospitality & Food",
+      sectorServiceSales: "Service & Sales",
+      sectorLogisticsIndustry: "Logistics & Industry",
+      sectorOfficeFinance: "Office & Finance",
+      hitsOriginalNote: "Some matches come from the original-language text, which the translation does not show.",
       shareBtn: "Share profile",
       shareCopied: "Link copied",
       clearBtn: "Clear",
@@ -457,7 +585,7 @@
       translatedNote: "Translated from Estonian",
       showingOriginalNote: "Showing original Estonian ad",
       viewOriginal: "View original",
-      viewEnglish: "Show English",
+      viewTranslated: "Show English",
       fullMatch: "100% profile match",
       none: "None",
       hintText: (name, score) => `Another role fits better: “${name}” scores this listing ${score}%.`,
@@ -542,6 +670,8 @@
         salary: null,
         remote_possible: true,
         low_text: false,
+        sector: "it",
+        category: "it",
         bullet_points: [
           "Mõtled välja strateegilised AI workflow lahendused alates sellest, mis andmeid ja süsteeme agent kasutab, kuni selleni, kus peab jääma human in the loop.",
           "Sul on tehniline taust ehk tunned API-sid, MCP-d ja erinevaid integratsioone ning oled kasutanud suuremaid LLM-lahendusi reaalsete äriprobleemide lahendamiseks.",
@@ -564,10 +694,18 @@
         salary: null,
         remote_possible: true,
         low_text: false,
+        sector: "it",
+        category: "it",
         bullet_points: [
           "Design, build and optimise components of the Core AI Platform across MLOps, data and GenAI layers.",
           "Tune and optimize live services and infrastructure to reach best cost/performance - Kubernetes, vLLM and AWS.",
           "You have built and run high-load, production-grade systems, with sound design, security and reliability practices.",
+        ],
+        title_et: "Vanem ML/AI platvormi insener",
+        bullet_points_et: [
+          "Projekteeri, ehita ja optimeeri Core AI platvormi komponente MLOpsi, andme- ja GenAI kihtides.",
+          "Häälesta ja optimeeri töötavaid teenuseid ja taristut parima kulu/jõudluse suhte saavutamiseks – Kubernetes, vLLM ja AWS.",
+          "Oled ehitanud ja käitanud suure koormusega tootmistaseme süsteeme, järgides head disaini-, turva- ja töökindluse tavasid.",
         ],
       },
     ],
@@ -603,8 +741,10 @@
       .filter((j) => j && typeof j.url === "string" && LISTING_URL.test(j.url) && text(j.title))
       .map((j) => {
         const bullets = (Array.isArray(j.bullet_points) ? j.bullet_points : []).filter((b) => typeof b === "string");
-        const titleEn = text(j.title_en).trim();
-        const bulletsEn = (Array.isArray(j.bullet_points_en) ? j.bullet_points_en : []).filter((b) => typeof b === "string");
+        const translation = (suffix) => ({
+          title: text(j[`title_${suffix}`]).trim(),
+          bullets: (Array.isArray(j[`bullet_points_${suffix}`]) ? j[`bullet_points_${suffix}`] : []).filter((b) => typeof b === "string"),
+        });
         const item = {
           url: j.url,
           slug: j.url.slice(BASE.length + 1),
@@ -617,23 +757,21 @@
           remote_possible: j.remote_possible === true,
           bullet_points: bullets,
           low_text: bullets.length < LOW_TEXT_BULLETS,
+          sector: SECTORS.includes(j.sector) && j.sector !== "all" ? j.sector : "it",
+          category: CATEGORIES.includes(j.category) ? j.category : "it",
         };
-        if (titleEn && bulletsEn.length) {
-          item.title_en = titleEn;
-          item.bullet_points_en = bulletsEn;
+        for (const suffix of ["en", "et"]) {
+          const { title, bullets: translated } = translation(suffix);
+          if (title && translated.length) {
+            item[`title_${suffix}`] = title;
+            item[`bullet_points_${suffix}`] = translated;
+          }
         }
         return item;
       });
     const updated = new Date(text(data?.updated_at));
     if (!jobs.length || Number.isNaN(updated.getTime())) throw new Error("invalid snapshot");
     return { jobs, updated };
-  }
-
-  function betterPreset(rawJob, currentScore) {
-    const best = Object.keys(PRESETS)
-      .map((key) => ({ key, score: scoreJob(rawJob, PRESETS[key]).score }))
-      .sort((a, b) => b.score - a.score)[0];
-    return best.score >= 50 && best.score - currentScore >= 25 ? best : null;
   }
 
   function guardVectors() {
@@ -791,8 +929,10 @@
   let lang = [params.get("lang"), readStored("lang")].find(isLang) || "et";
 
   const urlSkills = params.get("skills") ? splitSkillsInput(params.get("skills")) : [];
-  let activePreset = urlSkills.length ? null : "ai";
-  let keywords = urlSkills.length ? urlSkills : [...PRESETS.ai];
+  const urlPreset = Object.keys(PRESETS).includes(params.get("preset")) ? params.get("preset") : null;
+  let activePreset = urlSkills.length ? null : urlPreset || "ai";
+  let keywords = urlSkills.length ? urlSkills : presetKeywords(activePreset, lang);
+  let sector = SECTORS.includes(params.get("sector")) ? params.get("sector") : activePreset && urlPreset ? PRESET_SECTOR[activePreset] : "all";
   let JOBS = [];
   let selectedSlug = null;
   let showOriginalSelected = false;
@@ -813,7 +953,37 @@
       const on = b.dataset.preset === activePreset;
       b.classList.toggle("active", on);
       b.setAttribute("aria-pressed", String(on));
+      // Only offer the roles of the sector being browsed (all roles under "all").
+      b.classList.toggle("hidden", !presetsInSector(sector).includes(b.dataset.preset));
     });
+  }
+
+  function sectorJobs() {
+    return sector === "all" ? JOBS : JOBS.filter((j) => j.sector === sector);
+  }
+
+  function syncSectorPills() {
+    const t = I18N[lang];
+    document.querySelectorAll("[data-sector]").forEach((b) => {
+      const key = b.dataset.sector;
+      const on = key === sector;
+      const count = key === "all" ? JOBS.length : JOBS.filter((j) => j.sector === key).length;
+      b.textContent = `${t[SECTOR_LABELS[key]]} · ${count}`;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+  }
+
+  function applyPreset(key) {
+    activePreset = key;
+    keywords = presetKeywords(key, lang);
+    sector = PRESET_SECTOR[key];
+    syncSectorPills();
+    syncPresetPills();
+    syncCustomSkillsField();
+    renderKeywords();
+    renderRanker();
+    renderCustom();
   }
 
   function syncCustomSkillsField() {
@@ -899,7 +1069,8 @@
   function renderRanker() {
     const t = I18N[lang];
     // Always score against rawJob (1:1 parity with Python job_radar.py); translation is display-only.
-    const scored = JOBS.map((rawJob) => {
+    const inSector = sectorJobs();
+    const scored = inSector.map((rawJob) => {
       const viewJob = displayJob(rawJob, lang, rawJob.slug === selectedSlug && showOriginalSelected);
       return { rawJob, job: viewJob, match: scoreJob(rawJob, keywords) };
     });
@@ -921,7 +1092,7 @@
       bulletsExpanded = false;
     }
 
-    document.getElementById("match-count").textContent = t.matchCount(visible.length, JOBS.length);
+    document.getElementById("match-count").textContent = t.matchCount(visible.length, inSector.length);
     jobListEl.replaceChildren();
 
     visible.forEach(({ job, match }) => {
@@ -1024,10 +1195,10 @@
           : t.showingOriginalNote;
         document.getElementById("d-translation-toggle").textContent = job.showingTranslated
           ? t.viewOriginal
-          : t.viewEnglish;
+          : t.viewTranslated;
       }
 
-      const better = betterPreset(active.rawJob, match.score);
+      const better = betterPreset(active.rawJob, match.score, sector, lang);
       document.getElementById("d-hint").classList.toggle("hidden", !better);
       if (better) {
         document.getElementById("d-hint-text").textContent = t.hintText(t[PRESET_LABELS[better.key]], better.score);
@@ -1043,6 +1214,10 @@
       } else {
         dHits.append(el("span", "badge miss", t.none));
       }
+      // Scores come from the original text; when the translation is on screen, say so for hits it does not show.
+      const shownText = [job.title, ...job.bullet_points].join(" ");
+      const visibleHits = job.showingTranslated ? hitsInText(shownText, match.hits) : match.hits;
+      document.getElementById("d-hits-note").classList.toggle("hidden", visibleHits.length === match.hits.length);
 
       const dMisses = document.getElementById("d-misses");
       dMisses.replaceChildren();
@@ -1072,10 +1247,11 @@
     }
 
     const cleanKw = normalizeKeywords(keywords);
+    const wireCategory = active?.rawJob.category || (sector === "all" ? "it" : inSector[0]?.category) || "it";
     const wireObj = {
       request: {
         method: "tools/call",
-        params: { name: "rank_jobs", arguments: { category: "it", profile_keywords: cleanKw, top_n: 5 } },
+        params: { name: "rank_jobs", arguments: { category: wireCategory, profile_keywords: cleanKw, top_n: 5 } },
       },
       response: cleanKw.length
         ? {
@@ -1178,6 +1354,10 @@
     if (prevLang && customTextInput.value === I18N[prevLang].customSampleText) {
       customTextInput.value = t.customSampleText;
     }
+    if (prevLang && activePreset) {
+      keywords = presetKeywords(activePreset, lang); // a preset follows the interface language
+      syncCustomSkillsField();
+    }
 
     document.querySelectorAll("[data-i18n-aria]").forEach((n) => {
       n.setAttribute("aria-label", t[n.dataset.i18nAria]);
@@ -1194,6 +1374,7 @@
     kwInput.placeholder = t.kwPlaceholder;
     customTextInput.placeholder = t.customTextPlaceholder;
 
+    syncSectorPills();
     syncPresetPills();
     renderStatus();
     updateThemeButton();
@@ -1278,14 +1459,21 @@
   });
 
   document.querySelectorAll("[data-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
+  });
+
+  document.querySelectorAll("[data-sector]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      activePreset = btn.dataset.preset;
-      keywords = [...PRESETS[activePreset]];
+      sector = btn.dataset.sector;
+      selectedSlug = null;
+      // A role preset of another sector would score these ads with the wrong skills: move to this sector's first role.
+      if (activePreset && !presetsInSector(sector).includes(activePreset)) {
+        applyPreset(presetsInSector(sector)[0]);
+        return;
+      }
+      syncSectorPills();
       syncPresetPills();
-      syncCustomSkillsField();
-      renderKeywords();
       renderRanker();
-      renderCustom();
     });
   });
 
@@ -1337,9 +1525,11 @@
 
   document.getElementById("reset-btn").addEventListener("click", () => {
     activePreset = "ai";
-    keywords = [...PRESETS.ai];
+    keywords = presetKeywords("ai", lang);
+    sector = "all";
     remoteOnly.checked = false;
     sortBy.value = "score";
+    syncSectorPills();
     syncPresetPills();
     syncCustomSkillsField();
     renderKeywords();
@@ -1352,6 +1542,9 @@
     shareUrl.searchParams.set("lang", lang);
     if (keywords.length) shareUrl.searchParams.set("skills", keywords.join(","));
     else shareUrl.searchParams.delete("skills");
+    if (sector !== "all") shareUrl.searchParams.set("sector", sector);
+    else shareUrl.searchParams.delete("sector");
+    shareUrl.searchParams.delete("preset");
     copyWithFeedback(shareUrl.toString(), e.currentTarget, "shareBtn");
   });
 
@@ -1416,6 +1609,7 @@
       }
     }
     renderStatus();
+    syncSectorPills();
     renderVectors();
     renderRanker();
   }

@@ -5,6 +5,8 @@ import email.message
 import io
 import json
 import pathlib
+import re
+import typing
 import sys
 import urllib.error
 import urllib.request
@@ -496,3 +498,124 @@ def test_low_text_flags_sparse_ads(count, low):
 )
 def test_bilingual_skill_groups(text, keyword, expected):
     assert job_radar._contains(text, keyword) is expected
+
+
+# --- v0.5.0: all 23 cvkeskus.ee categories and non-IT bilingual aliases ---------------------------------------
+
+EXPECTED_CATEGORIES = {
+    "it": "infotehnoloogia", "assisteerimine": "assisteerimise-administreerimise", "muuk": "muugi",
+    "logistika": "transpordi-logistika", "toitlustus": "toitlustuse", "turism": "turismi-hotellinduse",
+    "klienditeenindus": "klienditeeninduse", "ehitus": "ehituse-kinnisvara", "tootmine": "toostuse-tootmise",
+    "mehaanika": "mehaanika-tehnika", "elektroonika": "elektroonika-telekommunikatsiooni",
+    "energeetika": "energeetika-loodusvarade", "finants": "finants-raamatupidamise", "pangandus": "panganduse",
+    "turundus": "turunduse-reklaami-avalike-suhete", "meedia": "meedia-loomemajanduse-tolkimise",
+    "personal": "koolituse-personalitoo", "haridus": "hariduse-teaduse", "tervishoid": "tervishoiu-sotsiaaltoo",
+    "oigus": "oigusala", "turva": "korrakaitse-turva", "kultuur": "kultuuri-meelelahutuse",
+    "pollumajandus": "pollumajanduse-metsanduse",
+}
+
+
+def test_all_23_categories_have_valid_slugs():
+    assert len(job_radar.CATEGORIES) == 23
+    assert job_radar.CATEGORIES == {k: f"toopakkumised-{v}-valdkonnas" for k, v in EXPECTED_CATEGORIES.items()}
+    assert set(typing.get_args(job_radar.Category)) == set(job_radar.CATEGORIES)
+    for slug in job_radar.CATEGORIES.values():
+        job_radar._assert_allowlisted(f"{job_radar.BASE}/{slug}?start=0", message="blocked")
+        assert re.fullmatch(r"toopakkumised-[a-z-]+-valdkonnas", slug)
+
+
+def test_tools_accept_every_category_and_reject_unknown_ones():
+    for tool in (job_radar.search_jobs, job_radar.rank_jobs):
+        hints = typing.get_type_hints(tool)
+        assert hints["category"] is job_radar.Category
+    with pytest.raises(KeyError):
+        job_radar.search_jobs("bogus")
+
+
+def test_search_jobs_reads_a_non_it_category(offline, monkeypatch):
+    base = f"{job_radar.BASE}/{job_radar.CATEGORIES['toitlustus']}"
+    listing = b'<a href="/baarmen-tallinnas-baar-ou-1000001">x</a><a href="/kokk-pood-1000002">x</a>'
+    requested = _fake_server(monkeypatch, {f"{base}?start=0": (200, None, listing), f"{base}?start=25": (200, None, b"")})
+    found = job_radar.search_jobs("toitlustus", ["baarmen"])
+    assert [ad["slug"] for ad in found] == ["baarmen-tallinnas-baar-ou-1000001"]
+    assert requested[0] == f"{base}?start=0"
+
+
+@pytest.mark.parametrize(
+    ("text", "keyword"),
+    [
+        ("otsime kogemusega baarmeni", "bartender"),
+        ("bartender with cocktail skills", "barman"),
+        ("baaridaam või baariteenindaja", "baarmen"),
+        ("Experienced bartender wanted", "baariteenindaja"),
+        ("valmistad kokteile ja kokteilid on sinu kirg", "coctails"),
+        ("classic cocktails and mixology", "kokteil"),
+        ("kokteil valmistamine", "cocktails"),
+        ("head chef needed", "kokk"),
+        ("peakokk otsib abilist", "chef"),
+        ("line cook", "peakokk"),
+        ("waiter or waitress", "kelner"),
+        ("kelner ja ettekandja", "waiter"),
+        ("teenindaja restoranis", "waitress"),
+        ("hotellindus ja toitlustus", "hospitality"),
+        ("hospitality and catering", "toitlustus"),
+        ("müügijuht otsitakse", "sales"),
+        ("sales manager", "müük"),
+        ("laotöö ja ladu", "warehouse"),
+        ("warehouse operator", "laotöö"),
+        ("logistika koordinaator", "logistics"),
+        ("autojuht kategooria C", "driver"),
+        ("professional driver", "autojuht"),
+        ("kuller Tallinnas", "driver"),
+        ("klienditeenindus ja klienditugi", "customer support"),
+        ("customer support agent", "klienditeenindus"),
+        ("customer service agent", "klienditeenindus"),
+        ("kassa ja vahetus", "cashier"),
+        ("evening shift cashier", "kassa"),
+        ("köögi hügieen ja menüü", "kitchen"),
+        ("order picking and forklift", "komplekteerimine"),
+        ("tõstukijuht", "forklift"),
+    ],
+)
+def test_non_it_bilingual_aliases_match_across_languages(text, keyword):
+    assert job_radar._contains(text.lower(), keyword)
+
+
+@pytest.mark.parametrize(
+    ("text", "keyword"),
+    [
+        ("we raise the bar for the whole technical bar", "baarmen"),
+        ("raise the bar", "bartender"),
+        ("raise the bar", "barman"),
+        ("raise the technical bar", "baariteenindaja"),
+        ("barrel", "bar"),
+        ("barmen", "bar"),
+    ],
+)
+def test_bar_is_not_aliased_to_bartender(text, keyword):
+    assert not job_radar._contains(text, keyword)
+    assert "bar" not in job_radar._STEM_ALIASES  # "bar" stays a standalone 3-char word
+
+
+def test_every_alias_keyword_matches_itself():
+    """A keyword must always find its own text, whatever stems its group lists (catches a keyword missing from its stems)."""
+    for keywords, stems in job_radar._ALIAS_GROUPS:
+        for keyword in keywords:
+            assert job_radar._contains(f"x {keyword} y", keyword), keyword
+        for stem in stems:
+            assert job_radar._contains(f"x {stem} y", keywords[0]), (stem, keywords[0])
+
+
+def test_server_keyword_keeps_matching_it_text_after_alias_groups_grew():
+    assert job_radar._contains("ehitame mcp servereid", "server")
+    assert not job_radar._contains("kelner", "server")
+
+
+def test_bar_keyword_is_still_a_plain_three_letter_word():
+    assert job_radar._contains("a cocktail bar in tallinn", "bar")
+    assert job_radar._contains("raise the bar", "bar")  # category scoping, not aliasing, separates IT from hospitality
+
+
+def test_version_is_0_5_0():
+    assert job_radar.__version__ == "0.5.0"
+    assert 'version = "0.5.0"' in (pathlib.Path(job_radar.__file__).parent / "pyproject.toml").read_text(encoding="utf-8")
