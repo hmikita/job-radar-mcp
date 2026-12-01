@@ -1,0 +1,1368 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>job-radar-mcp — Interactive MCP Inspector &amp; Guard Demo</title>
+  <meta name="description" content="Interactive offline demo of job-radar-mcp: a read-only Model Context Protocol server with strict SSRF allowlist guards, deterministic keyword scoring, and 86 offline tests.">
+  <style>
+    :root {
+      --bg: #0a0c10;
+      --surface: #11141b;
+      --surface-2: #171b24;
+      --surface-3: #1e2430;
+      --border: #242b38;
+      --border-strong: #323c4e;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --text-dim: #636e7b;
+      --accent: #10b981;
+      --accent-soft: rgba(16, 185, 129, 0.12);
+      --accent-border: rgba(16, 185, 129, 0.35);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.12);
+      --danger-border: rgba(248, 113, 113, 0.35);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.11);
+      --blue: #60a5fa;
+      --blue-soft: rgba(96, 165, 250, 0.12);
+      --radius: 8px;
+      --radius-sm: 5px;
+      --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: var(--text); text-decoration: none; }
+    a:hover { color: var(--accent); }
+
+    button, input, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(10, 12, 16, 0.9);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 20px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .brand-name {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      font-size: 14px;
+      letter-spacing: -0.01em;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .pill.ok {
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+    }
+
+    .pill.warn {
+      color: var(--warn);
+      background: var(--warn-soft);
+      border-color: rgba(251, 191, 36, 0.3);
+    }
+
+    .pill.danger {
+      color: var(--danger);
+      background: var(--danger-soft);
+      border-color: var(--danger-border);
+    }
+
+    .pill.info {
+      color: var(--blue);
+      background: var(--blue-soft);
+      border-color: rgba(96, 165, 250, 0.3);
+    }
+
+    .topbar-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+
+    .btn:hover {
+      border-color: #4b5568;
+      background: var(--surface-3);
+    }
+
+    .btn.primary {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+
+    .btn.primary:hover {
+      background: rgba(16, 185, 129, 0.2);
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 18px 20px 36px;
+    }
+
+    .notice {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      margin-bottom: 16px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .notice strong { color: var(--text); font-weight: 600; }
+
+    .tabs {
+      display: flex;
+      gap: 4px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+      overflow-x: auto;
+    }
+
+    .tab {
+      padding: 9px 14px;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 120ms ease, border-color 120ms ease;
+    }
+
+    .tab:hover { color: var(--text); }
+
+    .tab.active {
+      color: var(--text);
+      border-bottom-color: var(--accent);
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.95fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .panel-head {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.015);
+    }
+
+    .panel-title {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    .panel-body { padding: 14px; }
+
+    .controls-grid {
+      display: grid;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .preset-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .preset-label {
+      font-size: 12px;
+      color: var(--text-dim);
+      margin-right: 4px;
+    }
+
+    .chip-btn {
+      padding: 4px 9px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .chip-btn:hover { color: var(--text); border-color: var(--border-strong); }
+    .chip-btn.active {
+      color: var(--accent);
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+    }
+
+    .keyword-box {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      min-height: 42px;
+    }
+
+    .kw-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    .kw-tag button {
+      border: none;
+      background: none;
+      color: var(--text-dim);
+      cursor: pointer;
+      padding: 0;
+      line-height: 1;
+      font-size: 13px;
+    }
+
+    .kw-tag button:hover { color: var(--danger); }
+
+    .kw-input {
+      flex: 1;
+      min-width: 140px;
+      border: none;
+      outline: none;
+      background: transparent;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--text);
+    }
+
+    .filter-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .text-input {
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 6px 10px;
+      font-size: 12.5px;
+      color: var(--text);
+      outline: none;
+    }
+
+    .text-input:focus { border-color: var(--accent-border); }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .stats-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-dim);
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+
+    .job-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .job-card {
+      padding: 12px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      cursor: pointer;
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+
+    .job-card:hover { border-color: var(--border-strong); }
+    .job-card.selected {
+      border-color: var(--accent-border);
+      background: rgba(16, 185, 129, 0.04);
+    }
+
+    .job-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .job-title {
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--text);
+      margin: 0;
+    }
+
+    .job-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .score-badge {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      flex-shrink: 0;
+    }
+
+    .score-badge.high { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
+    .score-badge.mid { color: var(--warn); border-color: rgba(251, 191, 36, 0.3); background: var(--warn-soft); }
+    .score-badge.low { color: var(--text-dim); }
+
+    .score-bar {
+      height: 3px;
+      background: var(--bg);
+      border-radius: 99px;
+      overflow: hidden;
+      margin: 9px 0 8px;
+    }
+
+    .score-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 160ms ease;
+    }
+
+    .token-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .tok {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    .tok.hit {
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+    }
+
+    .tok.miss {
+      color: var(--text-dim);
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+
+    .detail-box {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .detail-box h4 {
+      margin: 0 0 6px;
+      font-size: 11.5px;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .bullet-list {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      display: grid;
+      gap: 4px;
+    }
+
+    .bullet-list mark {
+      background: var(--accent-soft);
+      color: var(--accent);
+      padding: 0 3px;
+      border-radius: 3px;
+    }
+
+    .inspector {
+      position: sticky;
+      top: 72px;
+    }
+
+    .code-block {
+      margin: 0;
+      padding: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.55;
+      overflow-x: auto;
+      color: #c9d1d9;
+      max-height: 440px;
+      overflow-y: auto;
+      white-space: pre;
+    }
+
+    .code-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-dim);
+      margin: 0 0 6px;
+    }
+
+    .code-section + .code-section { margin-top: 12px; }
+
+    .guard-grid {
+      display: grid;
+      gap: 12px;
+    }
+
+    .url-form {
+      display: flex;
+      gap: 8px;
+    }
+
+    .url-form input {
+      flex: 1;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+    }
+
+    .vector-list {
+      display: grid;
+      gap: 6px;
+    }
+
+    .vector-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      text-align: left;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      cursor: pointer;
+    }
+
+    .vector-btn:hover { border-color: var(--border-strong); }
+
+    .vector-url {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .trace-list {
+      display: grid;
+      gap: 6px;
+    }
+
+    .trace-step {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    .arch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+    }
+
+    .arch-card {
+      padding: 12px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+
+    .arch-card h3 {
+      margin: 0 0 6px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--text);
+    }
+
+    .arch-card p {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .hidden { display: none !important; }
+
+    .footer {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 16px 20px 32px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">JR</div>
+        <span class="brand-name">job-radar-mcp</span>
+        <span class="pill">v0.2.0</span>
+        <span class="pill ok">read_only_hint: true</span>
+      </div>
+      <div class="topbar-meta">
+        <span class="pill">86/86 offline pytest</span>
+        <span class="pill">0 runtime deps beyond mcp</span>
+        <a class="btn" href="https://github.com/hmikita/job-radar-mcp" target="_blank" rel="noopener">GitHub Repo ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="notice">
+      <div>
+        <strong>Interactive Offline Sandbox</strong> — runs the exact scoring rules and SSRF allowlist regexes from <code>job_radar.py</code> in your browser against synthetic Estonian IT job snapshots (zero live scraping, zero backend).
+      </div>
+      <span class="pill info">MCP stdio · Python 3.12+</span>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="Demo modes">
+      <button class="tab active" role="tab" aria-selected="true" data-tab="rank">1. rank_jobs &amp; match_profile</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="guard">2. SSRF &amp; Allowlist Guard</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="arch">3. Architecture &amp; Install</button>
+    </nav>
+
+    <div class="workspace">
+      <section class="panel" aria-label="Interactive playground">
+        <!-- TAB 1: RANKER -->
+        <div id="tab-rank">
+          <div class="panel-head">
+            <span class="panel-title">Tool: rank_jobs(category, profile_keywords, keywords?)</span>
+            <span class="pill ok" id="match-count">0 matches</span>
+          </div>
+          <div class="panel-body">
+            <div class="controls-grid">
+              <div class="preset-row">
+                <span class="preset-label">Profile preset:</span>
+                <button class="chip-btn active" data-preset="ai">AI &amp; Systems Architect</button>
+                <button class="chip-btn" data-preset="dotnet">.NET / C# Backend</button>
+                <button class="chip-btn" data-preset="platform">Cloud &amp; CI/CD</button>
+              </div>
+
+              <div>
+                <div class="code-label">
+                  <span>profile_keywords (press Enter to add — try C#, .NET, AI, automat)</span>
+                  <button class="btn" id="clear-kw" type="button">Reset</button>
+                </div>
+                <div class="keyword-box" id="kw-box">
+                  <input class="kw-input" id="kw-input" type="text" placeholder="Add keyword + Enter..." aria-label="Add profile keyword">
+                </div>
+              </div>
+
+              <div class="filter-row">
+                <input class="text-input" id="slug-filter" type="text" placeholder="URL slug pre-filter (e.g. ai, cloud)..." aria-label="URL slug filter">
+                <label class="toggle-label">
+                  <input type="checkbox" id="remote-only">
+                  <span>remote_possible only</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="stats-bar">
+              <span id="rule-summary">Tokens with punctuation (C#, .NET, CI/CD) &amp; &le;3 chars stand alone; longer words prefix-match Estonian inflections.</span>
+            </div>
+
+            <div class="job-list" id="job-list"></div>
+          </div>
+        </div>
+
+        <!-- TAB 2: SECURITY GUARD -->
+        <div id="tab-guard" class="hidden">
+          <div class="panel-head">
+            <span class="panel-title">Guard: LISTING_URL + _AllowlistRedirectHandler</span>
+            <span class="pill" id="guard-status-pill">Ready</span>
+          </div>
+          <div class="panel-body guard-grid">
+            <form class="url-form" id="guard-form">
+              <input class="text-input" id="guard-url" type="text" value="https://evil.example.com/x-1234567" aria-label="URL to test against allowlist">
+              <button class="btn primary" type="submit">Test Guard</button>
+            </form>
+
+            <div>
+              <div class="code-label"><span>Guard Evaluation Trace</span></div>
+              <div class="trace-list" id="guard-trace"></div>
+            </div>
+
+            <div>
+              <div class="code-label"><span>One-Click Test Vectors (from tests/test_job_radar.py)</span></div>
+              <div class="vector-list" id="vector-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: ARCHITECTURE -->
+        <div id="tab-arch" class="hidden">
+          <div class="panel-head">
+            <span class="panel-title">Safety-by-Design Architecture</span>
+            <span class="pill">MIT License</span>
+          </div>
+          <div class="panel-body guard-grid">
+            <div class="arch-grid">
+              <div class="arch-card">
+                <h3>1. Strict Host Allowlist</h3>
+                <p>Only <code>https://www.cvkeskus.ee</code> is reachable. Every ad URL must match <code>^https://www\.cvkeskus\.ee/[a-z0-9-]+-(\d{7})$</code>. Cross-host or HTTP-downgrade redirects raise <code>Blocked</code> before opening a socket.</p>
+              </div>
+              <div class="arch-card">
+                <h3>2. Read-Only &amp; Polite</h3>
+                <p>GET only, zero cookies, zero login, zero personal data sent. Tools carry <code>ToolAnnotations(read_only_hint=True, idempotent_hint=True)</code>. Thread-safe <code>_fetch_lock</code> enforces 1 req/s, 15-min LRU cache (200 pages), and 2 MB body cap.</p>
+              </div>
+              <div class="arch-card">
+                <h3>3. Deterministic Scoring</h3>
+                <p>Schema.org <code>JobPosting</code> JSON-LD parser with <code>&lt;li&gt;</code> and <code>&lt;br&gt;/&lt;p&gt;</code> fallback. Strips <code>&lt;script&gt;/&lt;style&gt;</code> and cuts off related-ads noise before remote/salary extraction. 0 LLM calls required for ranking.</p>
+              </div>
+              <div class="arch-card">
+                <h3>4. Offline CI Verification</h3>
+                <p>86 offline pytest cases (saved HTML fixture + simulated HTTP redirects, size caps, boundary token matching, empty/unicode inputs) run in ~0.5s on GitHub Actions Python 3.12.</p>
+              </div>
+            </div>
+
+            <div>
+              <div class="code-label">
+                <span>Quick Install (Claude Code / Claude Desktop)</span>
+                <button class="btn" id="copy-install" type="button">Copy</button>
+              </div>
+              <pre class="code-block" id="install-snippet">git clone https://github.com/hmikita/job-radar-mcp.git
+cd job-radar-mcp
+python3 -m venv .venv &amp;&amp; .venv/bin/pip install -e ".[dev]"
+.venv/bin/pytest -q
+claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT PANE: LIVE MCP PROTOCOL INSPECTOR -->
+      <aside class="panel inspector" aria-label="MCP JSON-RPC Inspector">
+        <div class="panel-head">
+          <span class="panel-title">MCP Wire Inspector (stdio)</span>
+          <button class="btn" id="copy-json" type="button">Copy JSON</button>
+        </div>
+        <div class="panel-body">
+          <div class="code-section">
+            <div class="code-label">
+              <span>→ tools/call request</span>
+              <span class="pill" id="wire-tool">rank_jobs</span>
+            </div>
+            <pre class="code-block" id="wire-req"></pre>
+          </div>
+          <div class="code-section">
+            <div class="code-label">
+              <span>← structuredContent response</span>
+              <span class="pill ok" id="wire-status">isError: false</span>
+            </div>
+            <pre class="code-block" id="wire-res"></pre>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span>Built by Hendri Mikita · MIT Licensed · Not affiliated with cvkeskus.ee</span>
+    <span><a href="https://github.com/hmikita/job-radar-mcp" target="_blank" rel="noopener">github.com/hmikita/job-radar-mcp</a></span>
+  </footer>
+
+  <script>
+    "use strict";
+
+    // Exact parity with job_radar.py constants
+    const BASE = "https://www.cvkeskus.ee";
+    const LISTING_URL = /^https:\/\/www\.cvkeskus\.ee\/[a-z0-9-]+-(\d{7})$/;
+
+    // Synthetic Estonian IT job snapshots (MIT-clean, zero third-party copyrighted ad copy)
+    const SNAPSHOT_JOBS = [
+      {
+        slug: "ai-workflow-architect-tallinnas-nordic-insurtech-ou-1091001",
+        url: "https://www.cvkeskus.ee/ai-workflow-architect-tallinnas-nordic-insurtech-ou-1091001",
+        title: "AI Workflow Architect & Agent Engineer",
+        company: "Nordic InsurTech OÜ (Sample)",
+        posted: "2026-11-30",
+        valid_through: "2026-12-28",
+        employment_type: "FULL_TIME",
+        salary: "4 200 – 5 500 €",
+        remote_possible: true,
+        bullet_points: [
+          "Design production AI agent workflows and read-only MCP tool servers with strict host allowlists.",
+          "Lead API integratsioonid between core insurance ERP, CRM, and automated document pipelines.",
+          "Enforce human-in-the-loop approval gates, deterministic scoring, and automated CI/CD regression tests.",
+          "Tech stack: Python, TypeScript, REST API, SQL, Docker; kodukontor ja hübriidtöö võimalus."
+        ]
+      },
+      {
+        slug: "ai-tehniline-juht-automatiseerimine-tallinnas-baltic-commerce-ou-1091002",
+        url: "https://www.cvkeskus.ee/ai-tehniline-juht-automatiseerimine-tallinnas-baltic-commerce-ou-1091002",
+        title: "AI Tehniline Juht / Süsteemiarhitekt",
+        company: "Baltic Commerce OÜ (Sample)",
+        posted: "2026-11-29",
+        valid_through: "2026-12-25",
+        employment_type: "FULL_TIME",
+        salary: "4 000 – 5 200 €",
+        remote_possible: true,
+        bullet_points: [
+          "Ehitad sisemisi protsesside automatiseerimine ja AI-agentide töövooge koos äriliini juhtidega.",
+          "Vastutad süsteemide arhitektuur ja turvaliste API-liidestuste eest (Python, Node.js, PostgreSQL).",
+          "Vähendad käsitööd logistikas ja klienditoes mõõdetava ROI-ga; osaline kaugtöö."
+        ]
+      },
+      {
+        slug: "senior-backend-engineer-csharp-dotnet-tallinnas-finbridge-as-1091003",
+        url: "https://www.cvkeskus.ee/senior-backend-engineer-csharp-dotnet-tallinnas-finbridge-as-1091003",
+        title: "Senior Backend Systems Engineer (C# / .NET)",
+        company: "FinBridge AS (Sample)",
+        posted: "2026-11-28",
+        valid_through: "2026-12-22",
+        employment_type: "FULL_TIME",
+        salary: "4 500 – 5 800 €",
+        remote_possible: true,
+        bullet_points: [
+          "Build high-throughput settlement services in C# and .NET 9 with PostgreSQL and Kafka.",
+          "Own CI/CD pipelines, observability, and API contract versioning across 12 microservices.",
+          "Experience with Azure, Docker, and automated integration tests; flexible remote work."
+        ]
+      },
+      {
+        slug: "cloud-platform-devops-lead-tallinnas-estcloud-systems-ou-1091004",
+        url: "https://www.cvkeskus.ee/cloud-platform-devops-lead-tallinnas-estcloud-systems-ou-1091004",
+        title: "Cloud Platform & DevOps Lead",
+        company: "EstCloud Systems OÜ (Sample)",
+        posted: "2026-11-27",
+        valid_through: "2026-12-20",
+        employment_type: "FULL_TIME",
+        salary: "4 300 – 5 400 €",
+        remote_possible: true,
+        bullet_points: [
+          "Own Kubernetes, Terraform, and zero-trust CI/CD deployment pipelines on AWS and Cloudflare.",
+          "Automate security compliance checks, secret scanning, and incident runbooks with Python.",
+          "Strong Linux networking, Docker, and infrastructure-as-code background; fully remote in EU."
+        ]
+      },
+      {
+        slug: "data-mlops-engineer-tallinnas-riigi-andmeplatvorm-1091005",
+        url: "https://www.cvkeskus.ee/data-mlops-engineer-tallinnas-riigi-andmeplatvorm-1091005",
+        title: "Senior Data & MLOps Engineer",
+        company: "Riigi Andmeplatvorm (Sample)",
+        posted: "2026-11-26",
+        valid_through: "2026-12-19",
+        employment_type: "FULL_TIME",
+        salary: "3 800 – 4 600 €",
+        remote_possible: false,
+        bullet_points: [
+          "Maintain deterministic ETL pipelines, SQL data marts, and Python model evaluation harnesses.",
+          "Implement privacy-by-design data anonymization and audit logging for public-sector APIs.",
+          "On-site collaboration in Tallinn with modern Linux engineering environment."
+        ]
+      },
+      {
+        slug: "fullstack-typescript-engineer-tallinnas-meridian-labs-ou-1091006",
+        url: "https://www.cvkeskus.ee/fullstack-typescript-engineer-tallinnas-meridian-labs-ou-1091006",
+        title: "Full-Stack Engineer (TypeScript / Node.js)",
+        company: "Meridian Labs OÜ (Sample)",
+        posted: "2026-11-25",
+        valid_through: "2026-12-18",
+        employment_type: "FULL_TIME",
+        salary: "3 600 – 4 500 €",
+        remote_possible: true,
+        bullet_points: [
+          "Build fast customer dashboards and edge APIs with TypeScript, Node.js, and Cloudflare Workers.",
+          "Collaborate directly with product designers on accessible UI components and automated Playwright tests.",
+          "Experience with REST API design, SQL, and CI/CD; hybrid or remote."
+        ]
+      }
+    ];
+
+    const PRESETS = {
+      ai: ["AI", "agent", "MCP", "API", "workflow", "integrat", "automat", "arhitekt"],
+      dotnet: ["C#", ".NET", "API", "SQL", "CI/CD", "Docker"],
+      platform: ["Python", "CI/CD", "Docker", "Cloudflare", "Linux", "API"]
+    };
+
+    const GUARD_VECTORS = [
+      { url: "https://evil.example.com/x-1234567", label: "External host (SSRF)" },
+      { url: "http://www.cvkeskus.ee/ai-arendaja-1066842", label: "HTTP downgrade" },
+      { url: "https://www.cvkeskus.ee.evil.com/ai-arendaja-1066842", label: "Subdomain spoof" },
+      { url: "https://www.cvkeskus.ee@evil.com/ai-arendaja-1066842", label: "Userinfo bypass" },
+      { url: "https://www.cvkeskus.ee/../etc/passwd-1066842", label: "Path traversal" },
+      { url: "https://www.cvkeskus.ee/ai-arendaja-1066842?redirect=https://evil.com", label: "Query redirect" },
+      { url: "https://www.cvkeskus.ee/ai-workflow-architect-tallinnas-nordic-insurtech-ou-1091001", label: "Valid allowlisted ad" }
+    ];
+
+    // Exact port of job_radar.py:_contains()
+    function escapeRegex(s) {
+      return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    function buildKeywordRegex(keyword) {
+      const word = keyword.toLowerCase().trim();
+      if (!word) return null;
+      let pattern = `(?<!\\w)${escapeRegex(word)}`;
+      if (/[^\w\s-]/.test(word)) {
+        pattern += "(?!\\w)";
+      } else if (word.length <= 3) {
+        pattern += "(?![\\w#+])"; // "C" must not match "C#" or "C++"
+      }
+      return new RegExp(pattern, "i");
+    }
+
+    function containsKeyword(haystack, keyword) {
+      const rx = buildKeywordRegex(keyword);
+      return rx ? rx.test(haystack) : false;
+    }
+
+    function scoreJob(job, keywords) {
+      const haystack = [job.title, ...job.bullet_points].join(" ").toLowerCase();
+      const hits = keywords.filter((k) => containsKeyword(haystack, k));
+      const misses = keywords.filter((k) => !hits.includes(k));
+      const score = Math.round((100 * hits.length) / Math.max(keywords.length, 1));
+      return {
+        url: job.url,
+        title: job.title,
+        company: job.company,
+        score,
+        hits,
+        misses
+      };
+    }
+
+    function evaluateGuard(url) {
+      const trimmed = url.trim();
+      const startsBase = trimmed.startsWith(BASE + "/");
+      const matchesListing = LISTING_URL.test(trimmed);
+      const hasUserInfo = /^https?:\/\/[^/]*@/.test(trimmed);
+      const hasTraversal = trimmed.includes("..");
+      const hasQuery = trimmed.includes("?");
+
+      const steps = [
+        {
+          name: "1. Scheme & Host Prefix (BASE + '/')",
+          ok: startsBase && !hasUserInfo,
+          detail: startsBase && !hasUserInfo ? "https://www.cvkeskus.ee/" : "Rejected before socket open"
+        },
+        {
+          name: "2. Strict Slug Pattern (LISTING_URL)",
+          ok: matchesListing,
+          detail: matchesListing ? "Matched ^[a-z0-9-]+-(\\d{7})$" : (hasTraversal ? "Path traversal rejected" : hasQuery ? "Query string rejected" : "Pattern mismatch")
+        },
+        {
+          name: "3. _AllowlistRedirectHandler",
+          ok: startsBase && matchesListing,
+          detail: startsBase && matchesListing ? "3xx off-host / http downgrade blocked" : "Short-circuited by input guard"
+        }
+      ];
+
+      const allowed = startsBase && !hasUserInfo && matchesListing;
+      const matchedSnapshot = SNAPSHOT_JOBS.find((j) => j.url === trimmed);
+      const request = {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "job_details", arguments: { url: trimmed } }
+      };
+
+      const response = allowed
+        ? {
+            isError: false,
+            annotations: { read_only_hint: true, idempotent_hint: true },
+            structuredContent: matchedSnapshot || {
+              url: trimmed,
+              guard_result: "ALLOWLISTED",
+              next_step: "_fetch() -> 1 req/s rate limit, 15m cache, 2 MB cap, redirect guard"
+            }
+          }
+        : {
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: "Error executing tool job_details: url must look like https://www.cvkeskus.ee/<slug>-<7 digit id>"
+              }
+            ]
+          };
+
+      return { allowed, steps, request, response };
+    }
+
+    // State
+    let activeTab = "rank";
+    let keywords = [...PRESETS.ai];
+    let selectedSlug = SNAPSHOT_JOBS[0].slug;
+    let lastWirePayload = "";
+
+    // DOM refs
+    const kwBox = document.getElementById("kw-box");
+    const kwInput = document.getElementById("kw-input");
+    const slugFilter = document.getElementById("slug-filter");
+    const remoteOnly = document.getElementById("remote-only");
+    const jobListEl = document.getElementById("job-list");
+    const matchCountEl = document.getElementById("match-count");
+    const wireToolEl = document.getElementById("wire-tool");
+    const wireReqEl = document.getElementById("wire-req");
+    const wireResEl = document.getElementById("wire-res");
+    const wireStatusEl = document.getElementById("wire-status");
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function highlightText(text, hits) {
+      const spans = [];
+      for (const kw of hits) {
+        const rx = buildKeywordRegex(kw);
+        if (!rx) continue;
+        const globalRx = new RegExp(rx.source, "gi");
+        let m;
+        while ((m = globalRx.exec(text)) !== null) {
+          if (m[0].length === 0) break;
+          spans.push([m.index, m.index + m[0].length]);
+        }
+      }
+      if (!spans.length) return escapeHtml(text);
+      spans.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+      const merged = [spans[0]];
+      for (let i = 1; i < spans.length; i++) {
+        const last = merged[merged.length - 1];
+        if (spans[i][0] <= last[1]) {
+          last[1] = Math.max(last[1], spans[i][1]);
+        } else {
+          merged.push(spans[i]);
+        }
+      }
+      let out = "";
+      let cursor = 0;
+      for (const [start, end] of merged) {
+        out += escapeHtml(text.slice(cursor, start));
+        out += `<mark>${escapeHtml(text.slice(start, end))}</mark>`;
+        cursor = end;
+      }
+      out += escapeHtml(text.slice(cursor));
+      return out;
+    }
+
+    function renderWire(toolName, reqObj, resObj, isError) {
+      wireToolEl.textContent = toolName;
+      wireReqEl.textContent = JSON.stringify(reqObj, null, 2);
+      const resJson = JSON.stringify(resObj, null, 2);
+      wireResEl.textContent = resJson;
+      lastWirePayload = resJson;
+      wireStatusEl.textContent = isError ? "isError: true" : "isError: false";
+      wireStatusEl.className = "pill " + (isError ? "danger" : "ok");
+    }
+
+    function renderKeywords() {
+      kwBox.querySelectorAll(".kw-tag").forEach((el) => el.remove());
+      keywords.forEach((kw) => {
+        const tag = document.createElement("span");
+        tag.className = "kw-tag";
+        tag.innerHTML = `${escapeHtml(kw)}<button type="button" aria-label="Remove ${escapeHtml(kw)}">&times;</button>`;
+        tag.querySelector("button").addEventListener("click", () => {
+          keywords = keywords.filter((k) => k !== kw);
+          renderKeywords();
+          renderRanker();
+        });
+        kwBox.insertBefore(tag, kwInput);
+      });
+    }
+
+    function renderRanker() {
+      const slugTerm = slugFilter.value.trim().toLowerCase();
+      const onlyRemote = remoteOnly.checked;
+
+      const filtered = SNAPSHOT_JOBS.filter((j) => {
+        if (onlyRemote && !j.remote_possible) return false;
+        if (slugTerm && !j.slug.includes(slugTerm) && !j.title.toLowerCase().includes(slugTerm)) return false;
+        return true;
+      });
+
+      const scored = filtered
+        .map((job) => ({ job, match: scoreJob(job, keywords) }))
+        .sort((a, b) => b.match.score - a.match.score);
+
+      matchCountEl.textContent = `${scored.length} / ${SNAPSHOT_JOBS.length} ads`;
+
+      if (scored.length && !scored.some((s) => s.job.slug === selectedSlug)) {
+        selectedSlug = scored[0].job.slug;
+      }
+
+      jobListEl.innerHTML = "";
+      if (!scored.length) {
+        jobListEl.innerHTML = `<div class="notice" style="margin:0">No snapshot ads match the current slug/remote filter.</div>`;
+      }
+
+      scored.forEach(({ job, match }) => {
+        const isSelected = job.slug === selectedSlug;
+        const badgeCls = match.score >= 60 ? "high" : match.score >= 30 ? "mid" : "low";
+        const card = document.createElement("article");
+        card.className = "job-card" + (isSelected ? " selected" : "");
+        card.innerHTML = `
+          <div class="job-top">
+            <div>
+              <h3 class="job-title">${escapeHtml(job.title)}</h3>
+              <div class="job-sub">
+                <span>${escapeHtml(job.company)}</span>
+                <span>&middot;</span>
+                <span>${escapeHtml(job.salary || "Salary not listed")}</span>
+                ${job.remote_possible ? '<span class="pill ok">remote_possible</span>' : '<span class="pill">on-site</span>'}
+              </div>
+            </div>
+            <div class="score-badge ${badgeCls}">${match.score}%</div>
+          </div>
+          <div class="score-bar"><div class="score-fill" style="width:${match.score}%"></div></div>
+          <div class="token-row">
+            ${match.hits.map((h) => `<span class="tok hit">+ ${escapeHtml(h)}</span>`).join("")}
+            ${match.misses.map((m) => `<span class="tok miss">- ${escapeHtml(m)}</span>`).join("")}
+          </div>
+          ${
+            isSelected
+              ? `<div class="detail-box">
+                  <h4>job_details() extracted bullets</h4>
+                  <ul class="bullet-list">
+                    ${job.bullet_points.map((b) => `<li>${highlightText(b, match.hits)}</li>`).join("")}
+                  </ul>
+                </div>`
+              : ""
+          }
+        `;
+        card.addEventListener("click", () => {
+          selectedSlug = job.slug;
+          renderRanker();
+        });
+        jobListEl.appendChild(card);
+      });
+
+      if (activeTab === "rank") {
+        const req = {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: {
+            name: "rank_jobs",
+            arguments: {
+              category: "it",
+              profile_keywords: keywords,
+              ...(slugTerm ? { keywords: [slugTerm] } : {}),
+              top_n: 5
+            }
+          }
+        };
+        const res = {
+          isError: false,
+          structuredContent: {
+            matches: scored.slice(0, 5).map((s) => s.match),
+            scanned: filtered.length,
+            skipped: []
+          }
+        };
+        renderWire("rank_jobs", req, res, false);
+      }
+    }
+
+    function renderGuard(url) {
+      const result = evaluateGuard(url);
+      const pill = document.getElementById("guard-status-pill");
+      pill.textContent = result.allowed ? "ALLOWED" : "BLOCKED (ToolError)";
+      pill.className = "pill " + (result.allowed ? "ok" : "danger");
+
+      const traceEl = document.getElementById("guard-trace");
+      traceEl.innerHTML = result.steps
+        .map(
+          (s) => `
+          <div class="trace-step">
+            <span>${escapeHtml(s.name)}</span>
+            <span class="pill ${s.ok ? "ok" : "danger"}">${s.ok ? "PASS" : "BLOCK"} · ${escapeHtml(s.detail)}</span>
+          </div>`
+        )
+        .join("");
+
+      if (activeTab === "guard") {
+        renderWire("job_details", result.request, result.response, !result.allowed);
+      }
+    }
+
+    function initGuardVectors() {
+      const list = document.getElementById("vector-list");
+      GUARD_VECTORS.forEach((v) => {
+        const isOk = LISTING_URL.test(v.url);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "vector-btn";
+        btn.innerHTML = `
+          <span class="vector-url">${escapeHtml(v.url)}</span>
+          <span class="pill ${isOk ? "ok" : "danger"}">${escapeHtml(v.label)}</span>
+        `;
+        btn.addEventListener("click", () => {
+          document.getElementById("guard-url").value = v.url;
+          renderGuard(v.url);
+        });
+        list.appendChild(btn);
+      });
+    }
+
+    // Event wiring
+    document.querySelectorAll(".tab").forEach((tabBtn) => {
+      tabBtn.addEventListener("click", () => {
+        activeTab = tabBtn.dataset.tab;
+        document.querySelectorAll(".tab").forEach((t) => {
+          const on = t.dataset.tab === activeTab;
+          t.classList.toggle("active", on);
+          t.setAttribute("aria-selected", String(on));
+        });
+        ["rank", "guard", "arch"].forEach((id) => {
+          document.getElementById("tab-" + id).classList.toggle("hidden", id !== activeTab);
+        });
+        if (activeTab === "rank") renderRanker();
+        else if (activeTab === "guard") renderGuard(document.getElementById("guard-url").value);
+        else {
+          renderWire(
+            "tools/list",
+            { jsonrpc: "2.0", id: 3, method: "tools/list", params: {} },
+            {
+              tools: [
+                { name: "search_jobs", annotations: { read_only_hint: true, idempotent_hint: true } },
+                { name: "job_details", annotations: { read_only_hint: true, idempotent_hint: true } },
+                { name: "match_profile", annotations: { read_only_hint: true, idempotent_hint: true } },
+                { name: "rank_jobs", annotations: { read_only_hint: true, idempotent_hint: true } }
+              ]
+            },
+            false
+          );
+        }
+      });
+    });
+
+    document.querySelectorAll("[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-preset]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        keywords = [...PRESETS[btn.dataset.preset]];
+        renderKeywords();
+        renderRanker();
+      });
+    });
+
+    kwInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === ",") {
+        e.preventDefault();
+        const val = kwInput.value.trim().replace(/,$/, "");
+        if (val && !keywords.some((k) => k.toLowerCase() === val.toLowerCase())) {
+          keywords.push(val);
+          renderKeywords();
+          renderRanker();
+        }
+        kwInput.value = "";
+      } else if (e.key === "Backspace" && !kwInput.value && keywords.length) {
+        keywords.pop();
+        renderKeywords();
+        renderRanker();
+      }
+    });
+
+    document.getElementById("clear-kw").addEventListener("click", () => {
+      keywords = [...PRESETS.ai];
+      slugFilter.value = "";
+      remoteOnly.checked = false;
+      renderKeywords();
+      renderRanker();
+    });
+
+    slugFilter.addEventListener("input", renderRanker);
+    remoteOnly.addEventListener("change", renderRanker);
+
+    document.getElementById("guard-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      renderGuard(document.getElementById("guard-url").value);
+    });
+
+    document.getElementById("copy-json").addEventListener("click", (e) => {
+      navigator.clipboard?.writeText(lastWirePayload);
+      const btn = e.currentTarget;
+      btn.textContent = "Copied";
+      setTimeout(() => { btn.textContent = "Copy JSON"; }, 1200);
+    });
+
+    document.getElementById("copy-install").addEventListener("click", (e) => {
+      navigator.clipboard?.writeText(document.getElementById("install-snippet").textContent);
+      const btn = e.currentTarget;
+      btn.textContent = "Copied";
+      setTimeout(() => { btn.textContent = "Copy"; }, 1200);
+    });
+
+    // Boot
+    initGuardVectors();
+    renderKeywords();
+    renderRanker();
+    renderGuard(document.getElementById("guard-url").value);
+  </script>
+</body>
+</html>

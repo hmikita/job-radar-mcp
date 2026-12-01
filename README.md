@@ -1,6 +1,8 @@
 # job-radar-mcp
 
-A small, read-only MCP server that lets an AI agent (Claude Code, Claude Desktop, any MCP client) search Estonian job ads on cvkeskus.ee and score them against a profile.
+A small, read-only MCP server that lets an AI agent search Estonian job ads on cvkeskus.ee and score them against a profile.
+
+**Interactive demo (offline sandbox):** https://hmikita.github.io/job-radar-mcp/
 
 ## Tools
 | Tool | What it does |
