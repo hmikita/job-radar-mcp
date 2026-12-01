@@ -347,6 +347,11 @@ _ALIAS_GROUPS = (
     (("consulting", "nõustamine"), ("consulting", "nõustamine")),
     (("forklift", "tõstuk"), ("forklift", "tõstuk")),
     (("order picking", "komplekteerimine"), ("order picking", "picking", "komplekteerim")),
+    # Office & finance preset.
+    (("accounting", "raamatupidamine", "raamatupidaja"), ("accounting", "raamatupidam", "raamatupidaj")),
+    (("finance", "finants"), ("finance", "finants")),
+    (("administration", "administreerimine", "assistent"), ("administrat", "administreerim", "assistent")),
+    (("marketing", "turundus"), ("marketing", "turundus")),
 )
 _STEM_ALIASES = {keyword: stems for keywords, stems in _ALIAS_GROUPS for keyword in keywords}
 

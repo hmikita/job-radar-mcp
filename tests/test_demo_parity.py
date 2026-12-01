@@ -269,6 +269,7 @@ def test_js_and_python_scoring_and_allowlist_parity():
     assert js["presetSector"] == {
         "ai": "it", "backend": "it", "devops": "it", "fullstack": "it",
         "hospitality": "hospitality", "kitchen": "hospitality", "sales": "service_sales", "logistics": "logistics_industry",
+        "office": "office_finance",
     }
     by_key = dict(zip(js["presets"]["keys"], zip(js["presets"]["et"], js["presets"]["en"])))
     assert by_key["hospitality"][0] == ["baarmen", "kokteil", "teenindaja", "kassa", "vahetus"]
@@ -313,7 +314,7 @@ def test_demo_files_reference_every_sector_preset_and_the_final_test_count():
     js = (DOCS / "app.js").read_text(encoding="utf-8")
     for sector in ("all", "it", "hospitality", "service_sales", "logistics_industry", "office_finance"):
         assert f'data-sector="{sector}"' in html
-    for preset in ("ai", "backend", "devops", "fullstack", "hospitality", "kitchen", "sales", "logistics"):
+    for preset in ("ai", "backend", "devops", "fullstack", "hospitality", "kitchen", "sales", "logistics", "office"):
         assert f'data-preset="{preset}"' in html
     assert "IT-tööpakkumised" not in html and "Tech Roles" not in js
     assert "Find Your Best-Fit Estonian Roles in Seconds" in js
@@ -321,3 +322,41 @@ def test_demo_files_reference_every_sector_preset_and_the_final_test_count():
     count = int(re.search(r"const TEST_COUNT = (\d+);", js).group(1))
     assert f"{count} / {count}" in html
     assert 'category: "it", profile_keywords' not in js  # the MCP JSON tab uses the selected job's real category
+
+
+@pytest.mark.skipif(not NODE, reason="node not installed")
+def test_every_sector_has_a_preset_and_office_aliases_are_mirrored():
+    js = _run_node(
+        """
+        const core = require('./docs/app.js');
+        console.log(JSON.stringify({
+          sectors: core.SECTORS,
+          bySector: Object.fromEntries(core.SECTORS.map((s) => [s, core.presetsInSector(s)])),
+          presetSector: core.PRESET_SECTOR,
+          presets: Object.keys(core.PRESETS),
+          aliasGroups: core.ALIAS_GROUPS,
+        }));
+        """
+    )
+    for sector in js["sectors"]:
+        if sector == "all":
+            continue
+        members = js["bySector"][sector]
+        assert members, f"sector {sector} has no preset: its pill would crash to 0 jobs"
+        assert all(js["presetSector"][p] == sector for p in members)
+    assert set(js["presets"]) == set(js["presetSector"])
+    html = (DOCS / "index.html").read_text(encoding="utf-8")
+    for key in js["presets"]:
+        assert f'data-preset="{key}"' in html, f"missing preset button {key}"
+
+    py = {tuple(k): tuple(s) for k, s in job_radar._ALIAS_GROUPS}
+    jsg = {tuple(k): tuple(s) for k, s in js["aliasGroups"]}
+    for keywords in (
+        ("accounting", "raamatupidamine", "raamatupidaja"),
+        ("finance", "finants"),
+        ("administration", "administreerimine", "assistent"),
+        ("marketing", "turundus"),
+    ):
+        assert keywords in py and py[keywords] == jsg[keywords]
+    assert job_radar._contains("tegeleb raamatupidamisega", "accounting")
+    assert job_radar._contains("senior accountant, accounting team", "raamatupidamine")

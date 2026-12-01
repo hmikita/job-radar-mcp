@@ -5,7 +5,7 @@
   const BASE = `https://${HOST}`;
   const LISTING_URL = /^https:\/\/www\.cvkeskus\.ee\/[a-z0-9-]+-[0-9]{7}$/;
   const WORD = "\\p{L}\\p{N}_";
-  const TEST_COUNT = 256;
+  const TEST_COUNT = 257;
   const LOW_TEXT_BULLETS = 3;
   const CARD_MAX_TAGS = 4;
   const BULLET_PREVIEW_COUNT = 6;
@@ -36,12 +36,14 @@
     kitchen: ["kokk", "köök", "menüü", "toitlustus", "hügieen"],
     sales: ["müük", "klienditeenindus", "CRM", "B2B", "nõustamine"],
     logistics: ["logistika", "ladu", "tõstuk", "autojuht", "komplekteerimine"],
+    office: ["raamatupidamine", "finants", "Excel", "administreerimine", "turundus"],
   };
   const PRESETS_EN = {
     hospitality: ["bartender", "cocktail", "waiter", "cashier", "shift"],
     kitchen: ["chef", "kitchen", "menu", "catering", "hygiene"],
     sales: ["sales", "customer service", "CRM", "B2B", "consulting"],
     logistics: ["logistics", "warehouse", "forklift", "driver", "order picking"],
+    office: ["accounting", "finance", "Excel", "administration", "marketing"],
   };
   const PRESET_SECTOR = {
     ai: "it",
@@ -52,6 +54,7 @@
     kitchen: "hospitality",
     sales: "service_sales",
     logistics: "logistics_industry",
+    office: "office_finance",
   };
   const PRESET_LABELS = {
     ai: "presetAi",
@@ -62,6 +65,7 @@
     kitchen: "presetKitchen",
     sales: "presetSales",
     logistics: "presetLogistics",
+    office: "presetOffice",
   };
 
   function presetKeywords(key, lang) {
@@ -166,6 +170,11 @@
     [["consulting", "nõustamine"], ["consulting", "nõustamine"]],
     [["forklift", "tõstuk"], ["forklift", "tõstuk"]],
     [["order picking", "komplekteerimine"], ["order picking", "picking", "komplekteerim"]],
+    // Office & finance preset.
+    [["accounting", "raamatupidamine", "raamatupidaja"], ["accounting", "raamatupidam", "raamatupidaj"]],
+    [["finance", "finants"], ["finance", "finants"]],
+    [["administration", "administreerimine", "assistent"], ["administrat", "administreerim", "assistent"]],
+    [["marketing", "turundus"], ["marketing", "turundus"]],
   ];
   const STEM_ALIASES = new Map(
     ALIAS_GROUPS.flatMap(([keywords, stems]) => keywords.map((k) => [k, stems]))
@@ -392,6 +401,7 @@
       presetKitchen: "Kokk & köök",
       presetSales: "Müük & klienditugi",
       presetLogistics: "Logistika & ladu",
+      presetOffice: "Kontor & finants",
       ariaSector: "Valdkond",
       sectorAll: "Kõik valdkonnad",
       sectorIt: "IT & tarkvara",
@@ -538,6 +548,7 @@
       presetKitchen: "Chef & Kitchen",
       presetSales: "Sales & Support",
       presetLogistics: "Logistics & Warehouse",
+      presetOffice: "Office & Finance",
       ariaSector: "Sector",
       sectorAll: "All sectors",
       sectorIt: "IT & Software",
@@ -975,6 +986,7 @@
   }
 
   function applyPreset(key) {
+    if (!key || !PRESETS[key]) return;
     activePreset = key;
     keywords = presetKeywords(key, lang);
     sector = PRESET_SECTOR[key];
@@ -1467,9 +1479,13 @@
       sector = btn.dataset.sector;
       selectedSlug = null;
       // A role preset of another sector would score these ads with the wrong skills: move to this sector's first role.
-      if (activePreset && !presetsInSector(sector).includes(activePreset)) {
-        applyPreset(presetsInSector(sector)[0]);
-        return;
+      const sectorPresets = presetsInSector(sector);
+      if (activePreset && !sectorPresets.includes(activePreset)) {
+        if (sectorPresets.length) {
+          applyPreset(sectorPresets[0]);
+          return;
+        }
+        activePreset = null;
       }
       syncSectorPills();
       syncPresetPills();
