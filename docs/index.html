@@ -1,35 +1,77 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>job-radar-mcp — Interactive MCP Inspector &amp; Guard Demo</title>
+  <title>job-radar-mcp — Read-Only MCP Server for Estonian IT Jobs</title>
   <meta name="description" content="Interactive offline demo of job-radar-mcp: a read-only Model Context Protocol server with strict SSRF allowlist guards, deterministic keyword scoring, and 86 offline tests.">
   <style>
     :root {
-      --bg: #0a0c10;
-      --surface: #11141b;
-      --surface-2: #171b24;
-      --surface-3: #1e2430;
-      --border: #242b38;
-      --border-strong: #323c4e;
-      --text: #e6edf3;
-      --text-muted: #8b949e;
-      --text-dim: #636e7b;
-      --accent: #10b981;
-      --accent-soft: rgba(16, 185, 129, 0.12);
-      --accent-border: rgba(16, 185, 129, 0.35);
-      --danger: #f87171;
-      --danger-soft: rgba(248, 113, 113, 0.12);
-      --danger-border: rgba(248, 113, 113, 0.35);
-      --warn: #fbbf24;
-      --warn-soft: rgba(251, 191, 36, 0.11);
-      --blue: #60a5fa;
-      --blue-soft: rgba(96, 165, 250, 0.12);
-      --radius: 8px;
-      --radius-sm: 5px;
+      --bg: #f6f8fb;
+      --bg-glow-1: rgba(16, 185, 129, 0.08);
+      --bg-glow-2: rgba(37, 99, 235, 0.07);
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --surface-hover: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --accent: #059669;
+      --accent-bg: #ecfdf5;
+      --accent-border: #a7f3d0;
+      --brand: #0f172a;
+      --brand-fg: #ffffff;
+      --blue: #2563eb;
+      --blue-bg: #eff6ff;
+      --blue-border: #bfdbfe;
+      --warn: #b45309;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --danger-border: #fecaca;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 4px 20px -4px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04);
+      --radius: 14px;
+      --radius-sm: 9px;
       --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b0f17;
+      --bg-glow-1: rgba(16, 185, 129, 0.09);
+      --bg-glow-2: rgba(59, 130, 246, 0.08);
+      --surface: #121826;
+      --surface-subtle: #161e2e;
+      --surface-hover: #1d273b;
+      --border: #232f45;
+      --border-strong: #334361;
+      --text: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent: #34d399;
+      --accent-bg: rgba(16, 185, 129, 0.13);
+      --accent-border: rgba(52, 211, 153, 0.35);
+      --brand: #f8fafc;
+      --brand-fg: #0f172a;
+      --blue: #60a5fa;
+      --blue-bg: rgba(59, 130, 246, 0.14);
+      --blue-border: rgba(96, 165, 250, 0.35);
+      --warn: #fbbf24;
+      --warn-bg: rgba(251, 191, 36, 0.13);
+      --warn-border: rgba(251, 191, 36, 0.35);
+      --danger: #f87171;
+      --danger-bg: rgba(248, 113, 113, 0.13);
+      --danger-border: rgba(248, 113, 113, 0.35);
+      --code-bg: #090d14;
+      --code-text: #e2e8f0;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+      --shadow-md: 0 10px 30px -10px rgba(0, 0, 0, 0.45);
     }
 
     *, *::before, *::after { box-sizing: border-box; }
@@ -37,803 +79,901 @@
     html, body {
       margin: 0;
       padding: 0;
-      background: var(--bg);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(900px 420px at 12% -5%, var(--bg-glow-1), transparent 70%),
+        radial-gradient(800px 420px at 88% -5%, var(--bg-glow-2), transparent 70%);
+      background-repeat: no-repeat;
       color: var(--text);
       font-family: var(--font-sans);
-      font-size: 14px;
-      line-height: 1.5;
+      font-size: 15px;
+      line-height: 1.55;
       -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
     }
 
-    a { color: var(--text); text-decoration: none; }
-    a:hover { color: var(--accent); }
+    a { color: inherit; text-decoration: none; }
+    button, input { font: inherit; color: inherit; }
 
-    button, input, select {
-      font: inherit;
-      color: inherit;
+    .wrap {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 0 28px;
     }
 
-    .topbar {
+    /* Top navigation */
+    .nav {
       position: sticky;
       top: 0;
-      z-index: 20;
-      background: rgba(10, 12, 16, 0.9);
-      backdrop-filter: blur(10px);
+      z-index: 30;
+      backdrop-filter: blur(12px);
+      background: color-mix(in srgb, var(--bg) 82%, transparent);
       border-bottom: 1px solid var(--border);
     }
 
-    .topbar-inner {
-      max-width: 1280px;
-      margin: 0 auto;
-      padding: 0 20px;
-      height: 56px;
+    .nav-inner {
+      height: 64px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
     }
 
-    .brand {
-      display: flex;
+    .logo {
+      display: inline-flex;
       align-items: center;
       gap: 10px;
-      min-width: 0;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.02em;
     }
 
-    .brand-mark {
-      width: 24px;
-      height: 24px;
-      border-radius: 6px;
-      background: var(--surface-2);
-      border: 1px solid var(--border-strong);
+    .logo-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--brand);
+      color: var(--brand-fg);
       display: grid;
       place-items: center;
-      color: var(--accent);
       font-family: var(--font-mono);
       font-size: 12px;
       font-weight: 700;
-      flex-shrink: 0;
     }
 
-    .brand-name {
-      font-family: var(--font-mono);
-      font-weight: 600;
-      font-size: 14px;
-      letter-spacing: -0.01em;
-    }
-
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-family: var(--font-mono);
-      font-size: 11px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text-muted);
-      white-space: nowrap;
-    }
-
-    .pill.ok {
-      color: var(--accent);
-      background: var(--accent-soft);
-      border-color: var(--accent-border);
-    }
-
-    .pill.warn {
-      color: var(--warn);
-      background: var(--warn-soft);
-      border-color: rgba(251, 191, 36, 0.3);
-    }
-
-    .pill.danger {
-      color: var(--danger);
-      background: var(--danger-soft);
-      border-color: var(--danger-border);
-    }
-
-    .pill.info {
-      color: var(--blue);
-      background: var(--blue-soft);
-      border-color: rgba(96, 165, 250, 0.3);
-    }
-
-    .topbar-meta {
+    .nav-actions {
       display: flex;
       align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      justify-content: flex-end;
+      gap: 10px;
     }
 
     .btn {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 6px 11px;
+      justify-content: center;
+      gap: 7px;
+      padding: 8px 14px;
       border-radius: var(--radius-sm);
       border: 1px solid var(--border-strong);
-      background: var(--surface-2);
+      background: var(--surface);
       color: var(--text);
-      font-size: 12px;
+      font-size: 13.5px;
       font-weight: 500;
       cursor: pointer;
-      transition: border-color 120ms ease, background 120ms ease;
+      box-shadow: var(--shadow-sm);
+      transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
     }
 
-    .btn:hover {
-      border-color: #4b5568;
-      background: var(--surface-3);
+    .btn:hover { background: var(--surface-hover); }
+
+    .btn-primary {
+      background: var(--brand);
+      color: var(--brand-fg);
+      border-color: var(--brand);
     }
 
-    .btn.primary {
-      background: var(--accent-soft);
-      border-color: var(--accent-border);
+    .btn-primary:hover { opacity: 0.92; background: var(--brand); }
+
+    /* Hero */
+    .hero {
+      padding: 36px 0 26px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .hero-copy { max-width: 680px; }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: var(--accent-bg);
+      border: 1px solid var(--accent-border);
       color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 12px;
     }
 
-    .btn.primary:hover {
-      background: rgba(16, 185, 129, 0.2);
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
     }
 
-    .container {
-      max-width: 1280px;
-      margin: 0 auto;
-      padding: 18px 20px 36px;
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: clamp(26px, 3vw, 34px);
+      font-weight: 750;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
     }
 
-    .notice {
+    .hero p {
+      margin: 0;
+      color: var(--text-secondary);
+      font-size: 15.5px;
+    }
+
+    .metrics {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .metric {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      min-width: 122px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .metric-val {
+      font-family: var(--font-mono);
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .metric-lbl {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 1px;
+    }
+
+    /* Segmented top tabs */
+    .mode-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 16px;
       flex-wrap: wrap;
-      padding: 10px 14px;
-      border-radius: var(--radius);
-      border: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+
+    .segmented {
+      display: inline-flex;
+      padding: 4px;
       background: var(--surface);
-      margin-bottom: 16px;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      box-shadow: var(--shadow-sm);
+      gap: 4px;
+    }
+
+    .seg-btn {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 140ms ease, color 140ms ease;
+    }
+
+    .seg-btn:hover { color: var(--text); }
+
+    .seg-btn.active {
+      background: var(--brand);
+      color: var(--brand-fg);
+    }
+
+    .sandbox-tag {
       font-size: 12.5px;
       color: var(--text-muted);
     }
 
-    .notice strong { color: var(--text); font-weight: 600; }
-
-    .tabs {
-      display: flex;
-      gap: 4px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 16px;
-      overflow-x: auto;
-    }
-
-    .tab {
-      padding: 9px 14px;
-      background: transparent;
-      border: none;
-      border-bottom: 2px solid transparent;
-      color: var(--text-muted);
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: color 120ms ease, border-color 120ms ease;
-    }
-
-    .tab:hover { color: var(--text); }
-
-    .tab.active {
-      color: var(--text);
-      border-bottom-color: var(--accent);
-    }
-
-    .workspace {
-      display: grid;
-      grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.95fr);
-      gap: 16px;
-      align-items: start;
-    }
-
-    @media (max-width: 980px) {
-      .workspace { grid-template-columns: 1fr; }
-    }
-
-    .panel {
+    /* Cards & Controls */
+    .card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      overflow: hidden;
+      box-shadow: var(--shadow-md);
     }
 
-    .panel-head {
-      padding: 12px 14px;
-      border-bottom: 1px solid var(--border);
+    .filter-card {
+      padding: 18px 20px;
+      margin-bottom: 20px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .filter-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      background: rgba(255, 255, 255, 0.015);
-    }
-
-    .panel-title {
-      font-size: 12px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--text-muted);
-      font-family: var(--font-mono);
-    }
-
-    .panel-body { padding: 14px; }
-
-    .controls-grid {
-      display: grid;
       gap: 12px;
-      margin-bottom: 14px;
-    }
-
-    .preset-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
       flex-wrap: wrap;
     }
 
-    .preset-label {
-      font-size: 12px;
-      color: var(--text-dim);
-      margin-right: 4px;
+    .presets {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
-    .chip-btn {
-      padding: 4px 9px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border);
-      background: var(--surface-2);
+    .presets-label {
+      font-size: 13px;
+      font-weight: 600;
       color: var(--text-muted);
-      font-size: 12px;
+      margin-right: 2px;
+    }
+
+    .preset-pill {
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-subtle);
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 500;
       cursor: pointer;
+      transition: all 140ms ease;
     }
 
-    .chip-btn:hover { color: var(--text); border-color: var(--border-strong); }
-    .chip-btn.active {
-      color: var(--accent);
-      border-color: var(--accent-border);
-      background: var(--accent-soft);
+    .preset-pill:hover { border-color: var(--text-muted); color: var(--text); }
+
+    .preset-pill.active {
+      background: var(--blue-bg);
+      border-color: var(--blue-border);
+      color: var(--blue);
+      font-weight: 600;
     }
 
-    .keyword-box {
+    .filter-inputs {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 12px;
+      align-items: center;
+    }
+
+    @media (max-width: 780px) {
+      .filter-inputs { grid-template-columns: 1fr; }
+    }
+
+    .kw-box {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 6px;
-      padding: 8px 10px;
-      border-radius: var(--radius-sm);
+      gap: 7px;
+      padding: 8px 12px;
+      border-radius: 10px;
       border: 1px solid var(--border-strong);
-      background: var(--bg);
-      min-height: 42px;
+      background: var(--surface-subtle);
+      min-height: 46px;
     }
 
-    .kw-tag {
+    .kw-box:focus-within {
+      border-color: var(--blue);
+      background: var(--surface);
+    }
+
+    .kw-chip {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 2px 8px;
-      border-radius: 4px;
-      background: var(--surface-2);
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--surface);
       border: 1px solid var(--border-strong);
       font-family: var(--font-mono);
-      font-size: 12px;
-      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 500;
     }
 
-    .kw-tag button {
+    .kw-chip button {
       border: none;
       background: none;
-      color: var(--text-dim);
+      color: var(--text-muted);
       cursor: pointer;
       padding: 0;
+      font-size: 14px;
       line-height: 1;
-      font-size: 13px;
     }
 
-    .kw-tag button:hover { color: var(--danger); }
+    .kw-chip button:hover { color: var(--danger); }
 
     .kw-input {
       flex: 1;
-      min-width: 140px;
+      min-width: 160px;
       border: none;
       outline: none;
       background: transparent;
-      font-family: var(--font-mono);
-      font-size: 12.5px;
-      color: var(--text);
+      font-size: 13.5px;
     }
 
-    .filter-row {
+    .filter-right {
       display: flex;
       align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
+      gap: 14px;
     }
 
-    .text-input {
-      background: var(--bg);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-sm);
-      padding: 6px 10px;
-      font-size: 12.5px;
-      color: var(--text);
-      outline: none;
-    }
-
-    .text-input:focus { border-color: var(--accent-border); }
-
-    .toggle-label {
+    .toggle {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      font-size: 12.5px;
-      color: var(--text-muted);
+      gap: 8px;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
       cursor: pointer;
       user-select: none;
+      white-space: nowrap;
     }
 
-    .stats-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      color: var(--text-dim);
-      padding-bottom: 10px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 10px;
+    /* Main 2-column split */
+    .split {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .split { grid-template-columns: 1fr; }
     }
 
     .job-list {
       display: grid;
-      gap: 8px;
-    }
-
-    .job-card {
-      padding: 12px;
-      border-radius: var(--radius);
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      cursor: pointer;
-      transition: border-color 120ms ease, background 120ms ease;
-    }
-
-    .job-card:hover { border-color: var(--border-strong); }
-    .job-card.selected {
-      border-color: var(--accent-border);
-      background: rgba(16, 185, 129, 0.04);
-    }
-
-    .job-top {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
       gap: 12px;
     }
 
-    .job-title {
-      font-weight: 600;
-      font-size: 14px;
-      color: var(--text);
-      margin: 0;
+    .job-card {
+      padding: 18px 20px;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      cursor: pointer;
+      transition: border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
     }
 
-    .job-sub {
-      font-size: 12px;
-      color: var(--text-muted);
-      margin-top: 2px;
+    .job-card:hover {
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-md);
+      transform: translateY(-1px);
+    }
+
+    .job-card.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-bg), var(--shadow-md);
+    }
+
+    .job-head {
       display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .job-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+      color: var(--text);
+    }
+
+    .job-meta {
+      margin-top: 4px;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
       gap: 8px;
       flex-wrap: wrap;
-      align-items: center;
     }
 
-    .score-badge {
+    .score-pill {
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
-      font-size: 13px;
+      font-size: 15px;
       font-weight: 700;
-      padding: 3px 8px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border-strong);
-      background: var(--bg);
+      padding: 5px 11px;
+      border-radius: 10px;
       flex-shrink: 0;
     }
 
-    .score-badge.high { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
-    .score-badge.mid { color: var(--warn); border-color: rgba(251, 191, 36, 0.3); background: var(--warn-soft); }
-    .score-badge.low { color: var(--text-dim); }
+    .score-pill.high { background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent-border); }
+    .score-pill.mid { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn-border); }
+    .score-pill.low { background: var(--surface-subtle); color: var(--text-muted); border: 1px solid var(--border); }
 
-    .score-bar {
-      height: 3px;
-      background: var(--bg);
+    .bar {
+      height: 5px;
+      background: var(--surface-hover);
       border-radius: 99px;
       overflow: hidden;
-      margin: 9px 0 8px;
+      margin: 14px 0 12px;
     }
 
-    .score-fill {
+    .bar-fill {
       height: 100%;
+      border-radius: 99px;
       background: var(--accent);
-      transition: width 160ms ease;
+      transition: width 200ms ease;
     }
 
-    .token-row {
+    .bar-fill.mid { background: var(--warn); }
+    .bar-fill.low { background: var(--border-strong); }
+
+    .tag-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 5px;
+      gap: 6px;
+      align-items: center;
     }
 
-    .tok {
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
       font-family: var(--font-mono);
-      font-size: 11px;
-      padding: 1px 6px;
+    }
+
+    .badge.hit { background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent-border); }
+    .badge.miss { background: var(--surface-subtle); color: var(--text-muted); border: 1px solid var(--border); }
+    .badge.remote { background: var(--blue-bg); color: var(--blue); border: 1px solid var(--blue-border); font-family: var(--font-sans); }
+    .badge.onsite { background: var(--surface-subtle); color: var(--text-muted); border: 1px solid var(--border); font-family: var(--font-sans); }
+    .badge.danger { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-border); }
+
+    /* Sticky Detail / Inspector Card */
+    .detail-card {
+      position: sticky;
+      top: 84px;
+      padding: 22px 24px;
+    }
+
+    .detail-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+
+    .detail-title {
+      margin: 0 0 4px;
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .sub-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+
+    .sub-tab {
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .sub-tab.active {
+      background: var(--text);
+      color: var(--surface);
+      border-color: var(--text);
+    }
+
+    .section-label {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin: 16px 0 8px;
+    }
+
+    .bullets {
+      margin: 0;
+      padding-left: 18px;
+      display: grid;
+      gap: 8px;
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
+
+    .bullets mark {
+      background: var(--accent-bg);
+      color: var(--accent);
+      font-weight: 600;
+      padding: 1px 4px;
       border-radius: 4px;
     }
 
-    .tok.hit {
-      color: var(--accent);
-      background: var(--accent-soft);
-      border: 1px solid var(--accent-border);
-    }
-
-    .tok.miss {
-      color: var(--text-dim);
-      background: var(--bg);
-      border: 1px solid var(--border);
-    }
-
-    .detail-box {
-      margin-top: 12px;
-      padding-top: 12px;
-      border-top: 1px solid var(--border);
-    }
-
-    .detail-box h4 {
-      margin: 0 0 6px;
-      font-size: 11.5px;
-      font-family: var(--font-mono);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--text-muted);
-    }
-
-    .bullet-list {
-      margin: 0;
-      padding-left: 18px;
-      color: var(--text-muted);
-      font-size: 12.5px;
-      display: grid;
-      gap: 4px;
-    }
-
-    .bullet-list mark {
-      background: var(--accent-soft);
-      color: var(--accent);
-      padding: 0 3px;
-      border-radius: 3px;
-    }
-
-    .inspector {
-      position: sticky;
-      top: 72px;
+    .code-wrap {
+      position: relative;
+      margin-top: 8px;
     }
 
     .code-block {
       margin: 0;
-      padding: 12px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: var(--code-bg);
+      color: var(--code-text);
       font-family: var(--font-mono);
-      font-size: 12px;
+      font-size: 12.5px;
       line-height: 1.55;
       overflow-x: auto;
-      color: #c9d1d9;
-      max-height: 440px;
+      max-height: 360px;
       overflow-y: auto;
       white-space: pre;
     }
 
-    .code-label {
+    /* Security Guard tab */
+    .guard-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .guard-layout { grid-template-columns: 1fr; }
+    }
+
+    .pad-card { padding: 22px 24px; }
+
+    .url-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .url-input {
+      flex: 1;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface-subtle);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      outline: none;
+    }
+
+    .url-input:focus { border-color: var(--blue); background: var(--surface); }
+
+    .verdict {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: var(--text-dim);
-      margin: 0 0 6px;
-    }
-
-    .code-section + .code-section { margin-top: 12px; }
-
-    .guard-grid {
-      display: grid;
       gap: 12px;
+      padding: 14px 16px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+      font-weight: 600;
+      font-size: 14.5px;
     }
 
-    .url-form {
-      display: flex;
+    .verdict.ok { background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent-border); }
+    .verdict.danger { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-border); }
+
+    .trace-list, .vector-list {
+      display: grid;
       gap: 8px;
     }
 
-    .url-form input {
-      flex: 1;
-      font-family: var(--font-mono);
-      font-size: 12.5px;
-    }
-
-    .vector-list {
-      display: grid;
-      gap: 6px;
+    .trace-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 14px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      font-size: 13.5px;
     }
 
     .vector-btn {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
       width: 100%;
-      text-align: left;
-      padding: 8px 10px;
-      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      border-radius: 9px;
       border: 1px solid var(--border);
-      background: var(--surface-2);
+      background: var(--surface-subtle);
       cursor: pointer;
+      text-align: left;
+      transition: border-color 120ms ease, background 120ms ease;
     }
 
-    .vector-btn:hover { border-color: var(--border-strong); }
+    .vector-btn:hover { background: var(--surface-hover); border-color: var(--border-strong); }
 
     .vector-url {
       font-family: var(--font-mono);
-      font-size: 12px;
-      color: var(--text);
+      font-size: 12.5px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      color: var(--text);
     }
 
-    .trace-list {
-      display: grid;
-      gap: 6px;
-    }
-
-    .trace-step {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 8px 10px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border);
-      background: var(--bg);
-      font-family: var(--font-mono);
-      font-size: 12px;
-    }
-
+    /* Architecture tab */
     .arch-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 10px;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
     }
 
     .arch-card {
-      padding: 12px;
-      border-radius: var(--radius);
-      border: 1px solid var(--border);
-      background: var(--surface-2);
+      padding: 20px 22px;
+    }
+
+    .arch-num {
+      display: inline-grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--blue-bg);
+      color: var(--blue);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 12px;
     }
 
     .arch-card h3 {
       margin: 0 0 6px;
-      font-family: var(--font-mono);
-      font-size: 12.5px;
-      color: var(--text);
+      font-size: 16px;
+      font-weight: 650;
     }
 
     .arch-card p {
       margin: 0;
-      font-size: 12.5px;
-      color: var(--text-muted);
+      font-size: 14px;
+      color: var(--text-secondary);
     }
 
     .hidden { display: none !important; }
 
     .footer {
-      max-width: 1280px;
-      margin: 0 auto;
-      padding: 16px 20px 32px;
+      margin-top: 40px;
+      padding: 20px 0 36px;
       border-top: 1px solid var(--border);
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 10px;
-      font-size: 12px;
-      color: var(--text-dim);
+      gap: 12px;
+      font-size: 13px;
+      color: var(--text-muted);
     }
   </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <div class="brand-mark">JR</div>
-        <span class="brand-name">job-radar-mcp</span>
-        <span class="pill">v0.2.0</span>
-        <span class="pill ok">read_only_hint: true</span>
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <div class="logo">
+        <span class="logo-icon">JR</span>
+        <span>job-radar-mcp</span>
       </div>
-      <div class="topbar-meta">
-        <span class="pill">86/86 offline pytest</span>
-        <span class="pill">0 runtime deps beyond mcp</span>
-        <a class="btn" href="https://github.com/hmikita/job-radar-mcp" target="_blank" rel="noopener">GitHub Repo ↗</a>
+      <div class="nav-actions">
+        <button class="btn" id="theme-toggle" type="button" aria-label="Toggle color theme">Dark Mode</button>
+        <a class="btn btn-primary" href="https://github.com/hmikita/job-radar-mcp" target="_blank" rel="noopener">View on GitHub ↗</a>
       </div>
     </div>
   </header>
 
-  <main class="container">
-    <div class="notice">
-      <div>
-        <strong>Interactive Offline Sandbox</strong> — runs the exact scoring rules and SSRF allowlist regexes from <code>job_radar.py</code> in your browser against synthetic Estonian IT job snapshots (zero live scraping, zero backend).
+  <main class="wrap">
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="dot"></span> Open-Source MCP Server · Python 3.12+ · MIT</div>
+        <h1>Safe, Read-Only Job Radar for AI Agents</h1>
+        <p>Lets Claude Code or any MCP client search Estonian IT listings on cvkeskus.ee, score matches deterministically, and block off-host SSRF requests before a socket opens.</p>
       </div>
-      <span class="pill info">MCP stdio · Python 3.12+</span>
+      <div class="metrics">
+        <div class="metric">
+          <div class="metric-val">86 / 86</div>
+          <div class="metric-lbl">Offline pytest suite</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val">1 req/s</div>
+          <div class="metric-lbl">Rate cap &amp; 15m cache</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val">0</div>
+          <div class="metric-lbl">LLM calls for scoring</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="mode-bar">
+      <div class="segmented" role="tablist" aria-label="Demo views">
+        <button class="seg-btn active" role="tab" aria-selected="true" data-tab="rank">Job Matcher</button>
+        <button class="seg-btn" role="tab" aria-selected="false" data-tab="guard">Security &amp; SSRF Guard</button>
+        <button class="seg-btn" role="tab" aria-selected="false" data-tab="arch">Architecture &amp; Install</button>
+      </div>
+      <span class="sandbox-tag">Interactive browser sandbox · synthetic snapshot · exact <code>job_radar.py</code> rules</span>
     </div>
 
-    <nav class="tabs" role="tablist" aria-label="Demo modes">
-      <button class="tab active" role="tab" aria-selected="true" data-tab="rank">1. rank_jobs &amp; match_profile</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="guard">2. SSRF &amp; Allowlist Guard</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="arch">3. Architecture &amp; Install</button>
-    </nav>
-
-    <div class="workspace">
-      <section class="panel" aria-label="Interactive playground">
-        <!-- TAB 1: RANKER -->
-        <div id="tab-rank">
-          <div class="panel-head">
-            <span class="panel-title">Tool: rank_jobs(category, profile_keywords, keywords?)</span>
-            <span class="pill ok" id="match-count">0 matches</span>
+    <!-- VIEW 1: MATCHER -->
+    <section id="view-rank">
+      <div class="card filter-card">
+        <div class="filter-top">
+          <div class="presets">
+            <span class="presets-label">Try a profile:</span>
+            <button class="preset-pill active" data-preset="ai">AI &amp; Systems Architect</button>
+            <button class="preset-pill" data-preset="dotnet">.NET / C# Backend</button>
+            <button class="preset-pill" data-preset="platform">Cloud &amp; DevOps</button>
           </div>
-          <div class="panel-body">
-            <div class="controls-grid">
-              <div class="preset-row">
-                <span class="preset-label">Profile preset:</span>
-                <button class="chip-btn active" data-preset="ai">AI &amp; Systems Architect</button>
-                <button class="chip-btn" data-preset="dotnet">.NET / C# Backend</button>
-                <button class="chip-btn" data-preset="platform">Cloud &amp; CI/CD</button>
-              </div>
-
-              <div>
-                <div class="code-label">
-                  <span>profile_keywords (press Enter to add — try C#, .NET, AI, automat)</span>
-                  <button class="btn" id="clear-kw" type="button">Reset</button>
-                </div>
-                <div class="keyword-box" id="kw-box">
-                  <input class="kw-input" id="kw-input" type="text" placeholder="Add keyword + Enter..." aria-label="Add profile keyword">
-                </div>
-              </div>
-
-              <div class="filter-row">
-                <input class="text-input" id="slug-filter" type="text" placeholder="URL slug pre-filter (e.g. ai, cloud)..." aria-label="URL slug filter">
-                <label class="toggle-label">
-                  <input type="checkbox" id="remote-only">
-                  <span>remote_possible only</span>
-                </label>
-              </div>
-            </div>
-
-            <div class="stats-bar">
-              <span id="rule-summary">Tokens with punctuation (C#, .NET, CI/CD) &amp; &le;3 chars stand alone; longer words prefix-match Estonian inflections.</span>
-            </div>
-
-            <div class="job-list" id="job-list"></div>
+          <button class="btn" id="reset-btn" type="button">Reset</button>
+        </div>
+        <div class="filter-inputs">
+          <div class="kw-box" id="kw-box">
+            <input class="kw-input" id="kw-input" type="text" placeholder="Add skill + Enter (try C#, .NET, AI, automat)..." aria-label="Add profile keyword">
+          </div>
+          <div class="filter-right">
+            <label class="toggle">
+              <input type="checkbox" id="remote-only">
+              <span>Remote possible only</span>
+            </label>
           </div>
         </div>
+      </div>
 
-        <!-- TAB 2: SECURITY GUARD -->
-        <div id="tab-guard" class="hidden">
-          <div class="panel-head">
-            <span class="panel-title">Guard: LISTING_URL + _AllowlistRedirectHandler</span>
-            <span class="pill" id="guard-status-pill">Ready</span>
-          </div>
-          <div class="panel-body guard-grid">
-            <form class="url-form" id="guard-form">
-              <input class="text-input" id="guard-url" type="text" value="https://evil.example.com/x-1234567" aria-label="URL to test against allowlist">
-              <button class="btn primary" type="submit">Test Guard</button>
-            </form>
+      <div class="split">
+        <div class="job-list" id="job-list"></div>
 
+        <aside class="card detail-card" aria-label="Selected role details">
+          <div class="detail-head">
             <div>
-              <div class="code-label"><span>Guard Evaluation Trace</span></div>
-              <div class="trace-list" id="guard-trace"></div>
+              <h2 class="detail-title" id="d-title">Select a role</h2>
+              <div class="job-meta" id="d-meta"></div>
             </div>
+            <div class="score-pill high" id="d-score">0%</div>
+          </div>
 
-            <div>
-              <div class="code-label"><span>One-Click Test Vectors (from tests/test_job_radar.py)</span></div>
-              <div class="vector-list" id="vector-list"></div>
+          <div class="sub-tabs">
+            <button class="sub-tab active" data-sub="overview" type="button">Role Breakdown</button>
+            <button class="sub-tab" data-sub="wire" type="button">MCP JSON-RPC</button>
+          </div>
+
+          <div id="sub-overview">
+            <div class="section-label">Matched skills</div>
+            <div class="tag-row" id="d-hits"></div>
+
+            <div class="section-label">Not mentioned in ad</div>
+            <div class="tag-row" id="d-misses"></div>
+
+            <div class="section-label">Extracted job_details() bullets</div>
+            <ul class="bullets" id="d-bullets"></ul>
+          </div>
+
+          <div id="sub-wire" class="hidden">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="section-label" style="margin:0">tools/call → rank_jobs</span>
+              <button class="btn" id="copy-wire" type="button" style="padding:5px 10px;font-size:12px;">Copy JSON</button>
+            </div>
+            <div class="code-wrap">
+              <pre class="code-block" id="wire-json"></pre>
             </div>
           </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- VIEW 2: SECURITY GUARD -->
+    <section id="view-guard" class="hidden">
+      <div class="guard-layout">
+        <div class="card pad-card">
+          <h2 class="detail-title" style="margin-bottom:6px;">Test the SSRF &amp; Host Allowlist Guard</h2>
+          <p style="margin:0 0 16px;color:var(--text-secondary);font-size:14px;">Every URL from an AI agent is validated against a strict pattern before any network request is made. Off-host redirects and HTTP downgrades are refused cleanly.</p>
+
+          <form class="url-row" id="guard-form">
+            <input class="url-input" id="guard-url" type="text" value="https://evil.example.com/x-1234567" aria-label="URL to test">
+            <button class="btn btn-primary" type="submit">Test URL</button>
+          </form>
+
+          <div class="verdict danger" id="guard-verdict">
+            <span id="guard-verdict-text">BLOCKED — Clean ToolError returned</span>
+            <span class="badge danger" id="guard-verdict-pill">isError: true</span>
+          </div>
+
+          <div class="trace-list" id="guard-trace"></div>
+
+          <div class="section-label">MCP Response</div>
+          <pre class="code-block" id="guard-json"></pre>
         </div>
 
-        <!-- TAB 3: ARCHITECTURE -->
-        <div id="tab-arch" class="hidden">
-          <div class="panel-head">
-            <span class="panel-title">Safety-by-Design Architecture</span>
-            <span class="pill">MIT License</span>
-          </div>
-          <div class="panel-body guard-grid">
-            <div class="arch-grid">
-              <div class="arch-card">
-                <h3>1. Strict Host Allowlist</h3>
-                <p>Only <code>https://www.cvkeskus.ee</code> is reachable. Every ad URL must match <code>^https://www\.cvkeskus\.ee/[a-z0-9-]+-(\d{7})$</code>. Cross-host or HTTP-downgrade redirects raise <code>Blocked</code> before opening a socket.</p>
-              </div>
-              <div class="arch-card">
-                <h3>2. Read-Only &amp; Polite</h3>
-                <p>GET only, zero cookies, zero login, zero personal data sent. Tools carry <code>ToolAnnotations(read_only_hint=True, idempotent_hint=True)</code>. Thread-safe <code>_fetch_lock</code> enforces 1 req/s, 15-min LRU cache (200 pages), and 2 MB body cap.</p>
-              </div>
-              <div class="arch-card">
-                <h3>3. Deterministic Scoring</h3>
-                <p>Schema.org <code>JobPosting</code> JSON-LD parser with <code>&lt;li&gt;</code> and <code>&lt;br&gt;/&lt;p&gt;</code> fallback. Strips <code>&lt;script&gt;/&lt;style&gt;</code> and cuts off related-ads noise before remote/salary extraction. 0 LLM calls required for ranking.</p>
-              </div>
-              <div class="arch-card">
-                <h3>4. Offline CI Verification</h3>
-                <p>86 offline pytest cases (saved HTML fixture + simulated HTTP redirects, size caps, boundary token matching, empty/unicode inputs) run in ~0.5s on GitHub Actions Python 3.12.</p>
-              </div>
-            </div>
+        <div class="card pad-card">
+          <h3 style="margin:0 0 6px;font-size:16px;">One-Click Attack Vectors</h3>
+          <p style="margin:0 0 14px;color:var(--text-secondary);font-size:13.5px;">Directly from <code>tests/test_job_radar.py</code>. Click any vector to verify the guard:</p>
+          <div class="vector-list" id="vector-list"></div>
+        </div>
+      </div>
+    </section>
 
-            <div>
-              <div class="code-label">
-                <span>Quick Install (Claude Code / Claude Desktop)</span>
-                <button class="btn" id="copy-install" type="button">Copy</button>
-              </div>
-              <pre class="code-block" id="install-snippet">git clone https://github.com/hmikita/job-radar-mcp.git
+    <!-- VIEW 3: ARCHITECTURE -->
+    <section id="view-arch" class="hidden">
+      <div class="arch-grid">
+        <div class="card arch-card">
+          <div class="arch-num">01</div>
+          <h3>Read-Only by Contract</h3>
+          <p>All four tools declare <code>read_only_hint=True</code> and <code>idempotent_hint=True</code>. GET requests only — zero cookies, zero login, zero personal data ever leaves your machine.</p>
+        </div>
+        <div class="card arch-card">
+          <div class="arch-num">02</div>
+          <h3>Zero-SSRF Allowlist</h3>
+          <p>Only <code>https://www.cvkeskus.ee</code> is reachable. Custom <code>_AllowlistRedirectHandler</code> rejects off-host 3xx redirects and HTTP downgrades before opening a socket.</p>
+        </div>
+        <div class="card arch-card">
+          <div class="arch-num">03</div>
+          <h3>Deterministic Matching</h3>
+          <p>Boundary-aware regex scoring: <code>C</code> never matches <code>C#</code>, <code>.NET</code> never matches <code>ASP.NET</code>, and longer stems prefix-match Estonian inflections (<code>automat</code> → <code>automatiseerimine</code>).</p>
+        </div>
+        <div class="card arch-card">
+          <div class="arch-num">04</div>
+          <h3>Polite &amp; CI-Verified</h3>
+          <p>Thread-safe 1 req/s rate limiter, 15-minute cache (200 pages), 2 MB cap, and 86 offline pytest cases running in 0.5s on GitHub Actions.</p>
+        </div>
+      </div>
+
+      <div class="card pad-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
+          <h3 style="margin:0;font-size:16px;">Run Locally with Claude Code</h3>
+          <button class="btn" id="copy-install" type="button">Copy Commands</button>
+        </div>
+        <pre class="code-block" id="install-code">git clone https://github.com/hmikita/job-radar-mcp.git
 cd job-radar-mcp
 python3 -m venv .venv &amp;&amp; .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest -q
 claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
-            </div>
-          </div>
-        </div>
-      </section>
+      </div>
+    </section>
 
-      <!-- RIGHT PANE: LIVE MCP PROTOCOL INSPECTOR -->
-      <aside class="panel inspector" aria-label="MCP JSON-RPC Inspector">
-        <div class="panel-head">
-          <span class="panel-title">MCP Wire Inspector (stdio)</span>
-          <button class="btn" id="copy-json" type="button">Copy JSON</button>
-        </div>
-        <div class="panel-body">
-          <div class="code-section">
-            <div class="code-label">
-              <span>→ tools/call request</span>
-              <span class="pill" id="wire-tool">rank_jobs</span>
-            </div>
-            <pre class="code-block" id="wire-req"></pre>
-          </div>
-          <div class="code-section">
-            <div class="code-label">
-              <span>← structuredContent response</span>
-              <span class="pill ok" id="wire-status">isError: false</span>
-            </div>
-            <pre class="code-block" id="wire-res"></pre>
-          </div>
-        </div>
-      </aside>
-    </div>
+    <footer class="footer">
+      <span>Built by Hendri Mikita · MIT License · Not affiliated with cvkeskus.ee</span>
+      <a href="https://github.com/hmikita/job-radar-mcp" target="_blank" rel="noopener">github.com/hmikita/job-radar-mcp ↗</a>
+    </footer>
   </main>
-
-  <footer class="footer">
-    <span>Built by Hendri Mikita · MIT Licensed · Not affiliated with cvkeskus.ee</span>
-    <span><a href="https://github.com/hmikita/job-radar-mcp" target="_blank" rel="noopener">github.com/hmikita/job-radar-mcp</a></span>
-  </footer>
 
   <script>
     "use strict";
@@ -842,16 +982,12 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
     const BASE = "https://www.cvkeskus.ee";
     const LISTING_URL = /^https:\/\/www\.cvkeskus\.ee\/[a-z0-9-]+-(\d{7})$/;
 
-    // Synthetic Estonian IT job snapshots (MIT-clean, zero third-party copyrighted ad copy)
     const SNAPSHOT_JOBS = [
       {
         slug: "ai-workflow-architect-tallinnas-nordic-insurtech-ou-1091001",
         url: "https://www.cvkeskus.ee/ai-workflow-architect-tallinnas-nordic-insurtech-ou-1091001",
         title: "AI Workflow Architect & Agent Engineer",
         company: "Nordic InsurTech OÜ (Sample)",
-        posted: "2026-11-30",
-        valid_through: "2026-12-28",
-        employment_type: "FULL_TIME",
         salary: "4 200 – 5 500 €",
         remote_possible: true,
         bullet_points: [
@@ -866,9 +1002,6 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
         url: "https://www.cvkeskus.ee/ai-tehniline-juht-automatiseerimine-tallinnas-baltic-commerce-ou-1091002",
         title: "AI Tehniline Juht / Süsteemiarhitekt",
         company: "Baltic Commerce OÜ (Sample)",
-        posted: "2026-11-29",
-        valid_through: "2026-12-25",
-        employment_type: "FULL_TIME",
         salary: "4 000 – 5 200 €",
         remote_possible: true,
         bullet_points: [
@@ -882,9 +1015,6 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
         url: "https://www.cvkeskus.ee/senior-backend-engineer-csharp-dotnet-tallinnas-finbridge-as-1091003",
         title: "Senior Backend Systems Engineer (C# / .NET)",
         company: "FinBridge AS (Sample)",
-        posted: "2026-11-28",
-        valid_through: "2026-12-22",
-        employment_type: "FULL_TIME",
         salary: "4 500 – 5 800 €",
         remote_possible: true,
         bullet_points: [
@@ -898,9 +1028,6 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
         url: "https://www.cvkeskus.ee/cloud-platform-devops-lead-tallinnas-estcloud-systems-ou-1091004",
         title: "Cloud Platform & DevOps Lead",
         company: "EstCloud Systems OÜ (Sample)",
-        posted: "2026-11-27",
-        valid_through: "2026-12-20",
-        employment_type: "FULL_TIME",
         salary: "4 300 – 5 400 €",
         remote_possible: true,
         bullet_points: [
@@ -914,31 +1041,12 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
         url: "https://www.cvkeskus.ee/data-mlops-engineer-tallinnas-riigi-andmeplatvorm-1091005",
         title: "Senior Data & MLOps Engineer",
         company: "Riigi Andmeplatvorm (Sample)",
-        posted: "2026-11-26",
-        valid_through: "2026-12-19",
-        employment_type: "FULL_TIME",
         salary: "3 800 – 4 600 €",
         remote_possible: false,
         bullet_points: [
           "Maintain deterministic ETL pipelines, SQL data marts, and Python model evaluation harnesses.",
           "Implement privacy-by-design data anonymization and audit logging for public-sector APIs.",
           "On-site collaboration in Tallinn with modern Linux engineering environment."
-        ]
-      },
-      {
-        slug: "fullstack-typescript-engineer-tallinnas-meridian-labs-ou-1091006",
-        url: "https://www.cvkeskus.ee/fullstack-typescript-engineer-tallinnas-meridian-labs-ou-1091006",
-        title: "Full-Stack Engineer (TypeScript / Node.js)",
-        company: "Meridian Labs OÜ (Sample)",
-        posted: "2026-11-25",
-        valid_through: "2026-12-18",
-        employment_type: "FULL_TIME",
-        salary: "3 600 – 4 500 €",
-        remote_possible: true,
-        bullet_points: [
-          "Build fast customer dashboards and edge APIs with TypeScript, Node.js, and Cloudflare Workers.",
-          "Collaborate directly with product designers on accessible UI components and automated Playwright tests.",
-          "Experience with REST API design, SQL, and CI/CD; hybrid or remote."
         ]
       }
     ];
@@ -971,7 +1079,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       if (/[^\w\s-]/.test(word)) {
         pattern += "(?!\\w)";
       } else if (word.length <= 3) {
-        pattern += "(?![\\w#+])"; // "C" must not match "C#" or "C++"
+        pattern += "(?![\\w#+])";
       }
       return new RegExp(pattern, "i");
     }
@@ -986,14 +1094,7 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       const hits = keywords.filter((k) => containsKeyword(haystack, k));
       const misses = keywords.filter((k) => !hits.includes(k));
       const score = Math.round((100 * hits.length) / Math.max(keywords.length, 1));
-      return {
-        url: job.url,
-        title: job.title,
-        company: job.company,
-        score,
-        hits,
-        misses
-      };
+      return { url: job.url, title: job.title, company: job.company, score, hits, misses };
     }
 
     function evaluateGuard(url) {
@@ -1003,77 +1104,53 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       const hasUserInfo = /^https?:\/\/[^/]*@/.test(trimmed);
       const hasTraversal = trimmed.includes("..");
       const hasQuery = trimmed.includes("?");
+      const allowed = startsBase && !hasUserInfo && matchesListing;
+      const matchedSnapshot = SNAPSHOT_JOBS.find((j) => j.url === trimmed);
 
       const steps = [
         {
-          name: "1. Scheme & Host Prefix (BASE + '/')",
+          name: "1. Scheme & Host Allowlist",
           ok: startsBase && !hasUserInfo,
-          detail: startsBase && !hasUserInfo ? "https://www.cvkeskus.ee/" : "Rejected before socket open"
+          detail: startsBase && !hasUserInfo ? "https://www.cvkeskus.ee/" : "Blocked before socket open"
         },
         {
-          name: "2. Strict Slug Pattern (LISTING_URL)",
+          name: "2. Strict Ad URL Regex",
           ok: matchesListing,
-          detail: matchesListing ? "Matched ^[a-z0-9-]+-(\\d{7})$" : (hasTraversal ? "Path traversal rejected" : hasQuery ? "Query string rejected" : "Pattern mismatch")
+          detail: matchesListing ? "Matched <slug>-<7 digits>" : (hasTraversal ? "Path traversal blocked" : hasQuery ? "Query params blocked" : "Invalid URL format")
         },
         {
-          name: "3. _AllowlistRedirectHandler",
-          ok: startsBase && matchesListing,
-          detail: startsBase && matchesListing ? "3xx off-host / http downgrade blocked" : "Short-circuited by input guard"
+          name: "3. Redirect Guard",
+          ok: allowed,
+          detail: allowed ? "Off-host 3xx & HTTP downgrade refused" : "Short-circuited by input guard"
         }
       ];
-
-      const allowed = startsBase && !hasUserInfo && matchesListing;
-      const matchedSnapshot = SNAPSHOT_JOBS.find((j) => j.url === trimmed);
-      const request = {
-        jsonrpc: "2.0",
-        id: 2,
-        method: "tools/call",
-        params: { name: "job_details", arguments: { url: trimmed } }
-      };
 
       const response = allowed
         ? {
             isError: false,
             annotations: { read_only_hint: true, idempotent_hint: true },
-            structuredContent: matchedSnapshot || {
-              url: trimmed,
-              guard_result: "ALLOWLISTED",
-              next_step: "_fetch() -> 1 req/s rate limit, 15m cache, 2 MB cap, redirect guard"
-            }
+            structuredContent: matchedSnapshot || { url: trimmed, guard_result: "ALLOWLISTED" }
           }
         : {
             isError: true,
-            content: [
-              {
-                type: "text",
-                text: "Error executing tool job_details: url must look like https://www.cvkeskus.ee/<slug>-<7 digit id>"
-              }
-            ]
+            content: [{ type: "text", text: "Error executing tool job_details: url must look like https://www.cvkeskus.ee/<slug>-<7 digit id>" }]
           };
 
-      return { allowed, steps, request, response };
+      return { allowed, steps, response };
     }
 
     // State
-    let activeTab = "rank";
     let keywords = [...PRESETS.ai];
     let selectedSlug = SNAPSHOT_JOBS[0].slug;
-    let lastWirePayload = "";
+    let lastWireText = "";
 
-    // DOM refs
     const kwBox = document.getElementById("kw-box");
     const kwInput = document.getElementById("kw-input");
-    const slugFilter = document.getElementById("slug-filter");
     const remoteOnly = document.getElementById("remote-only");
     const jobListEl = document.getElementById("job-list");
-    const matchCountEl = document.getElementById("match-count");
-    const wireToolEl = document.getElementById("wire-tool");
-    const wireReqEl = document.getElementById("wire-req");
-    const wireResEl = document.getElementById("wire-res");
-    const wireStatusEl = document.getElementById("wire-status");
 
-    function escapeHtml(str) {
-      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    function escapeHtml(s) {
+      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
 
     function highlightText(text, hits) {
@@ -1093,11 +1170,8 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       const merged = [spans[0]];
       for (let i = 1; i < spans.length; i++) {
         const last = merged[merged.length - 1];
-        if (spans[i][0] <= last[1]) {
-          last[1] = Math.max(last[1], spans[i][1]);
-        } else {
-          merged.push(spans[i]);
-        }
+        if (spans[i][0] <= last[1]) last[1] = Math.max(last[1], spans[i][1]);
+        else merged.push(spans[i]);
       }
       let out = "";
       let cursor = 0;
@@ -1110,89 +1184,59 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       return out;
     }
 
-    function renderWire(toolName, reqObj, resObj, isError) {
-      wireToolEl.textContent = toolName;
-      wireReqEl.textContent = JSON.stringify(reqObj, null, 2);
-      const resJson = JSON.stringify(resObj, null, 2);
-      wireResEl.textContent = resJson;
-      lastWirePayload = resJson;
-      wireStatusEl.textContent = isError ? "isError: true" : "isError: false";
-      wireStatusEl.className = "pill " + (isError ? "danger" : "ok");
+    function scoreTier(score) {
+      return score >= 60 ? "high" : score >= 30 ? "mid" : "low";
     }
 
     function renderKeywords() {
-      kwBox.querySelectorAll(".kw-tag").forEach((el) => el.remove());
+      kwBox.querySelectorAll(".kw-chip").forEach((el) => el.remove());
       keywords.forEach((kw) => {
-        const tag = document.createElement("span");
-        tag.className = "kw-tag";
-        tag.innerHTML = `${escapeHtml(kw)}<button type="button" aria-label="Remove ${escapeHtml(kw)}">&times;</button>`;
-        tag.querySelector("button").addEventListener("click", () => {
+        const chip = document.createElement("span");
+        chip.className = "kw-chip";
+        chip.innerHTML = `${escapeHtml(kw)}<button type="button" aria-label="Remove ${escapeHtml(kw)}">&times;</button>`;
+        chip.querySelector("button").addEventListener("click", () => {
           keywords = keywords.filter((k) => k !== kw);
           renderKeywords();
           renderRanker();
         });
-        kwBox.insertBefore(tag, kwInput);
+        kwBox.insertBefore(chip, kwInput);
       });
     }
 
     function renderRanker() {
-      const slugTerm = slugFilter.value.trim().toLowerCase();
-      const onlyRemote = remoteOnly.checked;
-
-      const filtered = SNAPSHOT_JOBS.filter((j) => {
-        if (onlyRemote && !j.remote_possible) return false;
-        if (slugTerm && !j.slug.includes(slugTerm) && !j.title.toLowerCase().includes(slugTerm)) return false;
-        return true;
-      });
-
+      const filtered = SNAPSHOT_JOBS.filter((j) => !remoteOnly.checked || j.remote_possible);
       const scored = filtered
         .map((job) => ({ job, match: scoreJob(job, keywords) }))
         .sort((a, b) => b.match.score - a.match.score);
-
-      matchCountEl.textContent = `${scored.length} / ${SNAPSHOT_JOBS.length} ads`;
 
       if (scored.length && !scored.some((s) => s.job.slug === selectedSlug)) {
         selectedSlug = scored[0].job.slug;
       }
 
       jobListEl.innerHTML = "";
-      if (!scored.length) {
-        jobListEl.innerHTML = `<div class="notice" style="margin:0">No snapshot ads match the current slug/remote filter.</div>`;
-      }
-
       scored.forEach(({ job, match }) => {
-        const isSelected = job.slug === selectedSlug;
-        const badgeCls = match.score >= 60 ? "high" : match.score >= 30 ? "mid" : "low";
+        const tier = scoreTier(match.score);
         const card = document.createElement("article");
-        card.className = "job-card" + (isSelected ? " selected" : "");
+        card.className = "job-card" + (job.slug === selectedSlug ? " selected" : "");
         card.innerHTML = `
-          <div class="job-top">
+          <div class="job-head">
             <div>
               <h3 class="job-title">${escapeHtml(job.title)}</h3>
-              <div class="job-sub">
+              <div class="job-meta">
                 <span>${escapeHtml(job.company)}</span>
                 <span>&middot;</span>
-                <span>${escapeHtml(job.salary || "Salary not listed")}</span>
-                ${job.remote_possible ? '<span class="pill ok">remote_possible</span>' : '<span class="pill">on-site</span>'}
+                <span>${escapeHtml(job.salary)}</span>
+                ${job.remote_possible ? '<span class="badge remote">Remote possible</span>' : '<span class="badge onsite">On-site</span>'}
               </div>
             </div>
-            <div class="score-badge ${badgeCls}">${match.score}%</div>
+            <div class="score-pill ${tier}">${match.score}%</div>
           </div>
-          <div class="score-bar"><div class="score-fill" style="width:${match.score}%"></div></div>
-          <div class="token-row">
-            ${match.hits.map((h) => `<span class="tok hit">+ ${escapeHtml(h)}</span>`).join("")}
-            ${match.misses.map((m) => `<span class="tok miss">- ${escapeHtml(m)}</span>`).join("")}
+          <div class="bar"><div class="bar-fill ${tier}" style="width:${match.score}%"></div></div>
+          <div class="tag-row">
+            ${match.hits.length
+              ? match.hits.map((h) => `<span class="badge hit">${escapeHtml(h)}</span>`).join("")
+              : '<span class="badge miss">No matched keywords</span>'}
           </div>
-          ${
-            isSelected
-              ? `<div class="detail-box">
-                  <h4>job_details() extracted bullets</h4>
-                  <ul class="bullet-list">
-                    ${job.bullet_points.map((b) => `<li>${highlightText(b, match.hits)}</li>`).join("")}
-                  </ul>
-                </div>`
-              : ""
-          }
         `;
         card.addEventListener("click", () => {
           selectedSlug = job.slug;
@@ -1201,106 +1245,114 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
         jobListEl.appendChild(card);
       });
 
-      if (activeTab === "rank") {
-        const req = {
-          jsonrpc: "2.0",
-          id: 1,
-          method: "tools/call",
-          params: {
-            name: "rank_jobs",
-            arguments: {
-              category: "it",
-              profile_keywords: keywords,
-              ...(slugTerm ? { keywords: [slugTerm] } : {}),
-              top_n: 5
-            }
-          }
-        };
-        const res = {
-          isError: false,
-          structuredContent: {
-            matches: scored.slice(0, 5).map((s) => s.match),
-            scanned: filtered.length,
-            skipped: []
-          }
-        };
-        renderWire("rank_jobs", req, res, false);
+      const active = scored.find((s) => s.job.slug === selectedSlug) || scored[0];
+      if (active) {
+        const { job, match } = active;
+        const tier = scoreTier(match.score);
+        document.getElementById("d-title").textContent = job.title;
+        document.getElementById("d-meta").innerHTML = `
+          <span>${escapeHtml(job.company)}</span>
+          <span>&middot;</span>
+          <span>${escapeHtml(job.salary)}</span>
+        `;
+        const scoreEl = document.getElementById("d-score");
+        scoreEl.textContent = `${match.score}%`;
+        scoreEl.className = `score-pill ${tier}`;
+
+        document.getElementById("d-hits").innerHTML = match.hits.length
+          ? match.hits.map((h) => `<span class="badge hit">+ ${escapeHtml(h)}</span>`).join("")
+          : '<span class="badge miss">None</span>';
+
+        document.getElementById("d-misses").innerHTML = match.misses.length
+          ? match.misses.map((m) => `<span class="badge miss">${escapeHtml(m)}</span>`).join("")
+          : '<span class="badge hit">100% profile match</span>';
+
+        document.getElementById("d-bullets").innerHTML = job.bullet_points
+          .map((b) => `<li>${highlightText(b, match.hits)}</li>`)
+          .join("");
       }
+
+      const wireObj = {
+        request: {
+          method: "tools/call",
+          params: { name: "rank_jobs", arguments: { category: "it", profile_keywords: keywords, top_n: 5 } }
+        },
+        response: {
+          isError: false,
+          structuredContent: { matches: scored.slice(0, 5).map((s) => s.match), scanned: filtered.length, skipped: [] }
+        }
+      };
+      lastWireText = JSON.stringify(wireObj, null, 2);
+      document.getElementById("wire-json").textContent = lastWireText;
     }
 
     function renderGuard(url) {
-      const result = evaluateGuard(url);
-      const pill = document.getElementById("guard-status-pill");
-      pill.textContent = result.allowed ? "ALLOWED" : "BLOCKED (ToolError)";
-      pill.className = "pill " + (result.allowed ? "ok" : "danger");
+      const res = evaluateGuard(url);
+      const verdict = document.getElementById("guard-verdict");
+      verdict.className = "verdict " + (res.allowed ? "ok" : "danger");
+      document.getElementById("guard-verdict-text").textContent = res.allowed
+        ? "ALLOWED — Safe to fetch via allowlist"
+        : "BLOCKED — Clean ToolError returned";
+      const pill = document.getElementById("guard-verdict-pill");
+      pill.textContent = res.allowed ? "isError: false" : "isError: true";
+      pill.className = "badge " + (res.allowed ? "hit" : "danger");
 
-      const traceEl = document.getElementById("guard-trace");
-      traceEl.innerHTML = result.steps
-        .map(
-          (s) => `
-          <div class="trace-step">
-            <span>${escapeHtml(s.name)}</span>
-            <span class="pill ${s.ok ? "ok" : "danger"}">${s.ok ? "PASS" : "BLOCK"} · ${escapeHtml(s.detail)}</span>
-          </div>`
-        )
+      document.getElementById("guard-trace").innerHTML = res.steps
+        .map((s) => `
+          <div class="trace-row">
+            <strong>${escapeHtml(s.name)}</strong>
+            <span class="badge ${s.ok ? "hit" : "danger"}">${s.ok ? "PASS" : "BLOCK"} · ${escapeHtml(s.detail)}</span>
+          </div>`)
         .join("");
 
-      if (activeTab === "guard") {
-        renderWire("job_details", result.request, result.response, !result.allowed);
-      }
+      document.getElementById("guard-json").textContent = JSON.stringify(res.response, null, 2);
     }
 
     function initGuardVectors() {
-      const list = document.getElementById("vector-list");
+      const el = document.getElementById("vector-list");
       GUARD_VECTORS.forEach((v) => {
-        const isOk = LISTING_URL.test(v.url);
+        const ok = LISTING_URL.test(v.url);
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "vector-btn";
         btn.innerHTML = `
           <span class="vector-url">${escapeHtml(v.url)}</span>
-          <span class="pill ${isOk ? "ok" : "danger"}">${escapeHtml(v.label)}</span>
+          <span class="badge ${ok ? "hit" : "danger"}">${escapeHtml(v.label)}</span>
         `;
         btn.addEventListener("click", () => {
           document.getElementById("guard-url").value = v.url;
           renderGuard(v.url);
         });
-        list.appendChild(btn);
+        el.appendChild(btn);
       });
     }
 
-    // Event wiring
-    document.querySelectorAll(".tab").forEach((tabBtn) => {
-      tabBtn.addEventListener("click", () => {
-        activeTab = tabBtn.dataset.tab;
-        document.querySelectorAll(".tab").forEach((t) => {
-          const on = t.dataset.tab === activeTab;
-          t.classList.toggle("active", on);
-          t.setAttribute("aria-selected", String(on));
+    // Tabs
+    document.querySelectorAll("[data-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll("[data-tab]").forEach((b) => {
+          const on = b.dataset.tab === target;
+          b.classList.toggle("active", on);
+          b.setAttribute("aria-selected", String(on));
         });
         ["rank", "guard", "arch"].forEach((id) => {
-          document.getElementById("tab-" + id).classList.toggle("hidden", id !== activeTab);
+          document.getElementById("view-" + id).classList.toggle("hidden", id !== target);
         });
-        if (activeTab === "rank") renderRanker();
-        else if (activeTab === "guard") renderGuard(document.getElementById("guard-url").value);
-        else {
-          renderWire(
-            "tools/list",
-            { jsonrpc: "2.0", id: 3, method: "tools/list", params: {} },
-            {
-              tools: [
-                { name: "search_jobs", annotations: { read_only_hint: true, idempotent_hint: true } },
-                { name: "job_details", annotations: { read_only_hint: true, idempotent_hint: true } },
-                { name: "match_profile", annotations: { read_only_hint: true, idempotent_hint: true } },
-                { name: "rank_jobs", annotations: { read_only_hint: true, idempotent_hint: true } }
-              ]
-            },
-            false
-          );
-        }
       });
     });
 
+    // Sub-tabs on detail panel
+    document.querySelectorAll("[data-sub]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sub = btn.dataset.sub;
+        document.querySelectorAll("[data-sub]").forEach((b) => b.classList.toggle("active", b.dataset.sub === sub));
+        document.getElementById("sub-overview").classList.toggle("hidden", sub !== "overview");
+        document.getElementById("sub-wire").classList.toggle("hidden", sub !== "wire");
+      });
+    });
+
+    // Presets
     document.querySelectorAll("[data-preset]").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("[data-preset]").forEach((b) => b.classList.remove("active"));
@@ -1328,15 +1380,14 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       }
     });
 
-    document.getElementById("clear-kw").addEventListener("click", () => {
+    document.getElementById("reset-btn").addEventListener("click", () => {
       keywords = [...PRESETS.ai];
-      slugFilter.value = "";
       remoteOnly.checked = false;
+      document.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("active", b.dataset.preset === "ai"));
       renderKeywords();
       renderRanker();
     });
 
-    slugFilter.addEventListener("input", renderRanker);
     remoteOnly.addEventListener("change", renderRanker);
 
     document.getElementById("guard-form").addEventListener("submit", (e) => {
@@ -1344,18 +1395,26 @@ claude mcp add --scope user job-radar -- "$PWD/.venv/bin/job-radar-mcp"</pre>
       renderGuard(document.getElementById("guard-url").value);
     });
 
-    document.getElementById("copy-json").addEventListener("click", (e) => {
-      navigator.clipboard?.writeText(lastWirePayload);
-      const btn = e.currentTarget;
-      btn.textContent = "Copied";
-      setTimeout(() => { btn.textContent = "Copy JSON"; }, 1200);
+    // Theme switch
+    document.getElementById("theme-toggle").addEventListener("click", (e) => {
+      const root = document.documentElement;
+      const next = root.dataset.theme === "dark" ? "light" : "dark";
+      root.dataset.theme = next;
+      e.currentTarget.textContent = next === "dark" ? "Light Mode" : "Dark Mode";
+    });
+
+    document.getElementById("copy-wire").addEventListener("click", (e) => {
+      navigator.clipboard?.writeText(lastWireText);
+      const b = e.currentTarget;
+      b.textContent = "Copied";
+      setTimeout(() => { b.textContent = "Copy JSON"; }, 1200);
     });
 
     document.getElementById("copy-install").addEventListener("click", (e) => {
-      navigator.clipboard?.writeText(document.getElementById("install-snippet").textContent);
-      const btn = e.currentTarget;
-      btn.textContent = "Copied";
-      setTimeout(() => { btn.textContent = "Copy"; }, 1200);
+      navigator.clipboard?.writeText(document.getElementById("install-code").textContent);
+      const b = e.currentTarget;
+      b.textContent = "Copied";
+      setTimeout(() => { b.textContent = "Copy Commands"; }, 1200);
     });
 
     // Boot
