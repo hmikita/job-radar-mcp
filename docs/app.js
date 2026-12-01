@@ -5,23 +5,15 @@
   const BASE = `https://${HOST}`;
   const LISTING_URL = /^https:\/\/www\.cvkeskus\.ee\/[a-z0-9-]+-[0-9]{7}$/;
   const WORD = "\\p{L}\\p{N}_";
-  const TEST_COUNT = 149;
+  const TEST_COUNT = 152;
   const CARD_MAX_TAGS = 4;
   const BULLET_PREVIEW_COUNT = 6;
 
-  const PRESETS_BY_LANG = {
-    et: {
-      ai: ["AI", "agent", "MCP", "API", "workflow", "automat", "Python", "arhitekt"],
-      backend: ["Python", "Java", "SQL", "API", "Kafka", "AWS", "Docker", "CI/CD"],
-      devops: ["Kubernetes", "Docker", "AWS", "Linux", "CI/CD", "Terraform", "security"],
-      fullstack: ["TypeScript", "React", "Node.js", "SQL", "API", "Git", "C#"],
-    },
-    en: {
-      ai: ["AI", "agent", "MCP", "API", "workflow", "automation", "Python", "architect"],
-      backend: ["Python", "Java", "SQL", "API", "Kafka", "AWS", "Docker", "CI/CD"],
-      devops: ["Kubernetes", "Docker", "AWS", "Linux", "CI/CD", "Terraform", "security"],
-      fullstack: ["TypeScript", "React", "Node.js", "SQL", "API", "Git", "C#"],
-    },
+  const PRESETS = {
+    ai: ["AI", "agent", "MCP", "API", "workflow", "automat", "Python", "LLM"],
+    backend: ["Python", "Java", "SQL", "API", "Kafka", "AWS", "Docker", "CI/CD"],
+    devops: ["Kubernetes", "Docker", "AWS", "Linux", "CI/CD", "Terraform", "security"],
+    fullstack: ["TypeScript", "React", "Node.js", "SQL", "API", "Git", "C#"],
   };
 
   const PRESET_LABELS = {
@@ -79,8 +71,10 @@
     );
   }
 
-  const EXACT_TECH = new Set(["java", "react", "scala", "rest", "redis", "rust", "swift"]);
-  const ET_CASE_SUFFIX = "(?:(?:i|e)?(?:s|t|ga|le|st|ni|na|ta|ks|l|lt|d)|i|e)?";
+  const EXACT_TECH_VOWEL = new Set(["java", "scala"]);
+  const EXACT_TECH_CONSONANT = new Set(["react", "rest", "redis", "rust", "swift"]);
+  const ET_VOWEL_SUFFIX = "(?:s|t|ga|le|st|ni|na|ta|ks|l|lt|d)?";
+  const ET_CONSONANT_SUFFIX = "(?:[ie](?:s|t|ga|le|st|ni|na|ta|ks|l|lt|d)?)?";
 
   function buildKeywordRegex(keyword, flags = "u") {
     const word = String(keyword).toLowerCase().trim().replace(/\s+/g, " ");
@@ -93,8 +87,10 @@
       pattern += `(?![${WORD}#+])`;
     } else if ([...word].length === 3) {
       pattern += `s?(?![${WORD}#+])`;
-    } else if (EXACT_TECH.has(word)) {
-      pattern += `${ET_CASE_SUFFIX}(?![${WORD}])`;
+    } else if (EXACT_TECH_VOWEL.has(word)) {
+      pattern += `${ET_VOWEL_SUFFIX}(?![${WORD}])`;
+    } else if (EXACT_TECH_CONSONANT.has(word)) {
+      pattern += `${ET_CONSONANT_SUFFIX}(?![${WORD}])`;
     }
     return new RegExp(pattern, flags);
   }
@@ -218,7 +214,7 @@
       HOST,
       LISTING_URL,
       TEST_COUNT,
-      PRESETS_BY_LANG,
+      PRESETS,
       normalizeKeywords,
       splitSkillsInput,
       containsKeyword,
@@ -601,14 +597,9 @@
     return { jobs, updated };
   }
 
-  function activePresets() {
-    return PRESETS_BY_LANG[lang] || PRESETS_BY_LANG.et;
-  }
-
-  function betterPreset(viewJob, currentScore) {
-    const presets = activePresets();
-    const best = Object.keys(presets)
-      .map((key) => ({ key, score: scoreJob(viewJob, presets[key]).score }))
+  function betterPreset(rawJob, currentScore) {
+    const best = Object.keys(PRESETS)
+      .map((key) => ({ key, score: scoreJob(rawJob, PRESETS[key]).score }))
       .sort((a, b) => b.score - a.score)[0];
     return best.score >= 50 && best.score - currentScore >= 25 ? best : null;
   }
@@ -763,7 +754,7 @@
 
   const urlSkills = params.get("skills") ? splitSkillsInput(params.get("skills")) : [];
   let activePreset = urlSkills.length ? null : "ai";
-  let keywords = urlSkills.length ? urlSkills : [...(PRESETS_BY_LANG[lang] || PRESETS_BY_LANG.et).ai];
+  let keywords = urlSkills.length ? urlSkills : [...PRESETS.ai];
   let JOBS = [];
   let selectedSlug = null;
   let showOriginalSelected = false;
@@ -869,9 +860,10 @@
 
   function renderRanker() {
     const t = I18N[lang];
+    // Always score against rawJob (1:1 parity with Python job_radar.py); translation is display-only.
     const scored = JOBS.map((rawJob) => {
       const viewJob = displayJob(rawJob, lang, rawJob.slug === selectedSlug && showOriginalSelected);
-      return { rawJob, job: viewJob, match: scoreJob(viewJob, keywords) };
+      return { rawJob, job: viewJob, match: scoreJob(rawJob, keywords) };
     });
     const rankedByScore = [...scored].sort((a, b) => b.match.score - a.match.score);
 
@@ -995,7 +987,7 @@
           : t.viewEnglish;
       }
 
-      const better = betterPreset(job, match.score);
+      const better = betterPreset(active.rawJob, match.score);
       document.getElementById("d-hint").classList.toggle("hidden", !better);
       if (better) {
         document.getElementById("d-hint-text").textContent = t.hintText(t[PRESET_LABELS[better.key]], better.score);
@@ -1143,11 +1135,6 @@
     document.querySelector('meta[name="description"]').content = t.docDesc;
     document.getElementById("metric-tests").textContent = `${TEST_COUNT} / ${TEST_COUNT}`;
 
-    if (activePreset && PRESETS_BY_LANG[lang]?.[activePreset]) {
-      keywords = [...PRESETS_BY_LANG[lang][activePreset]];
-      syncCustomSkillsField();
-    }
-
     if (prevLang && customTextInput.value === I18N[prevLang].customSampleText) {
       customTextInput.value = t.customSampleText;
     }
@@ -1253,7 +1240,7 @@
   document.querySelectorAll("[data-preset]").forEach((btn) => {
     btn.addEventListener("click", () => {
       activePreset = btn.dataset.preset;
-      keywords = [...activePresets()[activePreset]];
+      keywords = [...PRESETS[activePreset]];
       syncPresetPills();
       syncCustomSkillsField();
       renderKeywords();
@@ -1310,7 +1297,7 @@
 
   document.getElementById("reset-btn").addEventListener("click", () => {
     activePreset = "ai";
-    keywords = [...activePresets().ai];
+    keywords = [...PRESETS.ai];
     remoteOnly.checked = false;
     sortBy.value = "score";
     syncPresetPills();

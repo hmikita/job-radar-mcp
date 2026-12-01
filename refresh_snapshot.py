@@ -40,17 +40,17 @@ IT_TOKENS = {
     "it", "engineer", "insener", "data", "andmebaasi", "andmehalduse", "security", "cloud", "architect",
     "turbearhitekt", "susteemiadministraator", "linuxi", "vorguadministraator", "network",
 }
-# Recruiter e-mail addresses (including "(at)" / "[at]") and phone numbers (international or Estonian local
-# with spaces/hyphens) are personal data, so such lines are not republished.
+# Recruiter e-mail addresses (including "(at)" / "[at]" / "at" + "[dot]") and phone numbers (international or
+# Estonian local with spaces/hyphens/dots) are personal data, so such lines are not republished.
 CONTACT = re.compile(
-    r"[\w.+-]+(?:\s*@\s*|\s*[\(\[]\s*at\s*[\)\]]\s*)[\w-]+(?:\.[\w-]+)+"
-    r"|\+\d{3}[\d ()-]{6,}"
+    r"[\w.+-]+(?:\s*@\s*|\s*[\(\[]\s*at\s*[\)\]]\s*|\s+at\s+)[\w-]+(?:\s*(?:\.|[\(\[]\s*dot\s*[\)\]])\s*[\w-]+)+"
+    r"|\+\d{3}[\d ().\-]{6,}"
     r"|(?<!\d)\d{7,8}(?!\d)"
-    r"|(?<!\d)5\d{3}[ -]\d{4}(?!\d)(?!\s*(?:€|eur\b))"
-    r"|(?<!\d)[3-9]\d{2}[ -]\d{4}(?!\d)"
-    r"|(?<!\d)[567]\d{3}[ -]\d{3}(?!\d)"
-    r"|(?<!\d)[567]\d{2}[ -]\d{2}[ -]\d{2}(?!\d)"
-    r"|(?<!\d)5\d[ -]\d{2}[ -]\d{2}[ -]\d{2}(?!\d)",
+    r"|(?<!\d)5\d{3}[ .-]\d{4}(?!\d)(?!\s*(?:€|eur\b))"
+    r"|(?<!\d)[3-9]\d{2}[ .-]\d{4}(?!\d)"
+    r"|(?<!\d)[567]\d{3}[ .-]\d{3}(?!\d)"
+    r"|(?<!\d)[567]\d{2}[ .-]\d{2}[ .-]\d{2}(?!\d)"
+    r"|(?<!\d)5\d[ .-]\d{2}[ .-]\d{2}[ .-]\d{2}(?!\d)",
     flags=re.I,
 )
 _ET_DIACRITICS = re.compile(r"[õäöüÕÄÖÜ]")
@@ -60,11 +60,48 @@ _ET_STOPWORDS = re.compile(
     r"|haldamine|juurutamine|tarkvara|andmebaaside|süsteemide|keskkonnas|tööaeg|palk)\b",
     flags=re.I,
 )
+_URL_PATTERN = re.compile(r"(?:https?://|www\.)\S+", flags=re.I)
 TRANSLATION_MAX_BYTES = 512_000
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects on translation API calls so auth headers are never forwarded off-host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        fp.close()
+        raise ValueError("redirects are disabled for translation API requests")
+
+
+_TRANSLATION_OPENER = urllib.request.build_opener(_NoRedirectHandler)
 
 
 class RefreshError(RuntimeError):
     """The snapshot must not be replaced."""
+
+
+def _urls_in(texts: list[str]) -> set[str]:
+    return {m.group(0).rstrip(".,;:!?)").casefold() for text in texts for m in _URL_PATTERN.finditer(text)}
+
+
+def is_valid_translation(title: str, bullets: list[str], title_en: object, bullets_en: object) -> bool:
+    """Validate shape, PII hygiene, bounded length, and zero injected URLs on translated fields."""
+    if not isinstance(title_en, str) or not title_en.strip():
+        return False
+    if not isinstance(bullets_en, list) or len(bullets_en) != len(bullets):
+        return False
+    if not all(isinstance(b, str) and b.strip() for b in bullets_en):
+        return False
+    if len(title_en) > max(200, len(title) * 3):
+        return False
+    if any(len(b_en) > max(500, len(b_orig) * 3) for b_orig, b_en in zip(bullets, bullets_en)):
+        return False
+    if CONTACT.search(title_en) or any(CONTACT.search(b) for b in bullets_en):
+        return False
+    orig_urls = _urls_in([title, *bullets])
+    trans_urls = _urls_in([title_en, *bullets_en])
+    if not trans_urls.issubset(orig_urls):
+        return False
+    return True
 
 
 def needs_english_translation(title: str, bullets: list[str]) -> bool:
@@ -77,7 +114,7 @@ def needs_english_translation(title: str, bullets: list[str]) -> bool:
 
 
 def load_translation_cache(path: pathlib.Path) -> dict[str, dict]:
-    """Reuse existing EN translations for unchanged ads so daily runs make zero redundant API calls."""
+    """Reuse existing EN translations for unchanged ads (re-validated for PII/length/URLs)."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -95,17 +132,13 @@ def load_translation_cache(path: pathlib.Path) -> dict[str, dict]:
             isinstance(url, str)
             and isinstance(title, str)
             and isinstance(bullets, list)
-            and isinstance(title_en, str)
-            and title_en.strip()
-            and isinstance(bullets_en, list)
-            and len(bullets_en) == len(bullets)
-            and all(isinstance(b, str) and b.strip() for b in bullets_en)
+            and is_valid_translation(title, bullets, title_en, bullets_en)
         ):
             cache[url] = {
                 "title": title,
                 "bullet_points": bullets,
-                "title_en": title_en,
-                "bullet_points_en": bullets_en,
+                "title_en": title_en.strip(),
+                "bullet_points_en": [b.strip() for b in bullets_en],
             }
     return cache
 
@@ -123,7 +156,7 @@ def _translate_deepl(lines: list[str], api_key: str) -> list[str]:
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=25) as resp:
+    with _TRANSLATION_OPENER.open(req, timeout=25) as resp:
         raw = resp.read(TRANSLATION_MAX_BYTES + 1)
     if len(raw) > TRANSLATION_MAX_BYTES:
         raise ValueError("translation response too large")
@@ -160,7 +193,7 @@ def _translate_gemini(lines: list[str], api_key: str) -> list[str]:
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=25) as resp:
+    with _TRANSLATION_OPENER.open(req, timeout=25) as resp:
         raw = resp.read(TRANSLATION_MAX_BYTES + 1)
     if len(raw) > TRANSLATION_MAX_BYTES:
         raise ValueError("translation response too large")
@@ -187,7 +220,7 @@ def attach_english_translations(
     cache: dict[str, dict] | None = None,
     translator=None,
 ) -> list[dict]:
-    """Attach title_en + bullet_points_en to Estonian ads (reusing cache; fail-safe on API errors)."""
+    """Attach title_en + bullet_points_en to Estonian ads (reusing validated cache; fail-safe on errors)."""
     cache = cache or {}
     translate_fn = translator if translator is not None else _default_translator()
     enriched: list[dict] = []
@@ -197,22 +230,25 @@ def attach_english_translations(
             enriched.append(entry)
             continue
         cached = cache.get(entry["url"])
-        if cached and cached["title"] == entry["title"] and cached["bullet_points"] == entry["bullet_points"]:
-            entry["title_en"] = cached["title_en"]
-            entry["bullet_points_en"] = cached["bullet_points_en"]
+        if (
+            cached
+            and cached["title"] == entry["title"]
+            and cached["bullet_points"] == entry["bullet_points"]
+            and is_valid_translation(entry["title"], entry["bullet_points"], cached.get("title_en"), cached.get("bullet_points_en"))
+        ):
+            entry["title_en"] = cached["title_en"].strip()
+            entry["bullet_points_en"] = [b.strip() for b in cached["bullet_points_en"]]
             enriched.append(entry)
             continue
         if translate_fn is not None:
             try:
                 translated = translate_fn([entry["title"], *entry["bullet_points"]])
-                if (
-                    isinstance(translated, list)
-                    and len(translated) == len(entry["bullet_points"]) + 1
-                    and all(isinstance(x, str) and x.strip() for x in translated)
-                    and not any(CONTACT.search(b) for b in translated[1:])
-                ):
-                    entry["title_en"] = translated[0].strip()
-                    entry["bullet_points_en"] = [b.strip() for b in translated[1:]]
+                if isinstance(translated, list) and len(translated) == len(entry["bullet_points"]) + 1:
+                    t_en = translated[0].strip() if isinstance(translated[0], str) else ""
+                    b_en = [b.strip() if isinstance(b, str) else "" for b in translated[1:]]
+                    if is_valid_translation(entry["title"], entry["bullet_points"], t_en, b_en):
+                        entry["title_en"] = t_en
+                        entry["bullet_points_en"] = b_en
             except Exception as exc:  # fail-safe: never abort snapshot refresh due to optional translation
                 print(f"translation skipped for {entry['url']}: {exc}", file=sys.stderr)
         enriched.append(entry)

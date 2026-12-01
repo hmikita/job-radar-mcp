@@ -264,18 +264,21 @@ def parse_listing(page: str, url: str) -> Job:
     }
 
 
-# Tech names that collide as prefixes of unrelated words (Java/JavaScript, React/reactive, Scala/scalable, etc.)
-# still allow Estonian case endings (Javas, Reacti, Redises) without matching unrelated English stems.
-_EXACT_TECH = frozenset({"java", "react", "scala", "rest", "redis", "rust", "swift"})
-_ET_CASE_SUFFIX = r"(?:(?:i|e)?(?:s|t|ga|le|st|ni|na|ta|ks|l|lt|d)|i|e)?"
+# Tech names that collide as prefixes of unrelated words (Java/JavaScript, React/reactive/reacts,
+# REST/rests/restore, Scala/scalable) allow Estonian case endings only: vowel-ending words take bare
+# endings (Javas, Scalas), consonant-ending words require stem vowel i/e first (Reactis, RESTi, Redises).
+_EXACT_TECH_VOWEL = frozenset({"java", "scala"})
+_EXACT_TECH_CONSONANT = frozenset({"react", "rest", "redis", "rust", "swift"})
+_ET_VOWEL_SUFFIX = r"(?:s|t|ga|le|st|ni|na|ta|ks|l|lt|d)?"
+_ET_CONSONANT_SUFFIX = r"(?:[ie](?:s|t|ga|le|st|ni|na|ta|ks|l|lt|d)?)?"
 
 
 def _contains(haystack: str, keyword: str) -> bool:
     """Case-insensitive keyword match against an already lowercased haystack.
 
-    Technical tokens with punctuation (C#, .NET, Node.js, CI/CD) and short keywords (<=3 chars, e.g. AI, API)
-    must stand alone. Collision-prone tech names allow Estonian case endings only. Longer words and phrases
-    match as a prefix, so Estonian inflections still hit.
+    Technical tokens with punctuation (C#, .NET, Node.js, CI/CD) and short keywords (<=2 chars exact,
+    3 chars allowing English plural 's' e.g. API -> APIs) require word boundaries. Collision-prone tech
+    names allow Estonian case endings only. Longer words and phrases match as a prefix for Estonian stems.
     """
     word = re.sub(r"\s+", " ", keyword.lower().strip())
     if not word:
@@ -288,8 +291,10 @@ def _contains(haystack: str, keyword: str) -> bool:
         pattern += r"(?![\w#+])"  # "C" must not match "C#"/"C++"/"CS"; "AI" must not match "aitab"
     elif len(word) == 3:
         pattern += r"s?(?![\w#+])"  # allow English plurals like "APIs", "LLMs", "apps", "devs"
-    elif word in _EXACT_TECH:
-        pattern += rf"{_ET_CASE_SUFFIX}(?!\w)"
+    elif word in _EXACT_TECH_VOWEL:
+        pattern += rf"{_ET_VOWEL_SUFFIX}(?!\w)"
+    elif word in _EXACT_TECH_CONSONANT:
+        pattern += rf"{_ET_CONSONANT_SUFFIX}(?!\w)"
     return re.search(pattern, haystack) is not None
 
 

@@ -126,9 +126,13 @@ def test_contact_details_are_not_republished(offline, monkeypatch):
         "Saada CV aadressile mari.maasikas@firma.ee juba täna",
         "Kirjuta aadressile nimi (at) firma.ee lisainfo saamiseks",
         "Võta ühendust: personal [AT] ettevotte.co.ee",
+        "Contact jane.doe [at] firm [dot] ee for details",
+        "Write to jane at firm.ee today",
         "Küsi lisa: +372 5123 4567",
+        "Rahvusvaheline +372.5123.4567 kontakt",
         "Helista numbril 51234567",
         "Telefon 5123 4567 tööpäeviti",
+        "Telefon 5123.4567 kontoris",
         "Kontakttelefon 512 3456 (Mari)",
         "Helista 5123-4567 või tule külla",
         "Kontori number 612-3456 Tallinnas",
@@ -231,11 +235,10 @@ def test_committed_snapshot_has_only_real_ad_links():
         assert job_radar.LISTING_URL.fullmatch(job["url"])
         assert job["url"] == f"{job_radar.BASE}/{job['slug']}"
         assert not any(refresh_snapshot.CONTACT.search(b) for b in job["bullet_points"])
-        if refresh_snapshot.needs_english_translation(job["title"], job["bullet_points"]):
-            assert isinstance(job.get("title_en"), str) and job["title_en"].strip()
-            assert isinstance(job.get("bullet_points_en"), list)
-            assert len(job["bullet_points_en"]) == len(job["bullet_points"])
-            assert not any(refresh_snapshot.CONTACT.search(b) for b in job["bullet_points_en"])
+        if "title_en" in job or "bullet_points_en" in job:
+            assert refresh_snapshot.is_valid_translation(
+                job["title"], job["bullet_points"], job.get("title_en"), job.get("bullet_points_en")
+            )
 
 
 @pytest.mark.parametrize(
@@ -294,11 +297,30 @@ def test_translation_errors_and_pii_leaks_are_failsafe():
     def failing_translator(lines):
         raise RuntimeError("api down")
 
-    out_err = refresh_snapshot.attach_english_translations([job], translator=failing_translator)
-    assert "title_en" not in out_err[0]
+    assert "title_en" not in refresh_snapshot.attach_english_translations([job], translator=failing_translator)[0]
 
-    def leaky_translator(lines):
-        return ["AI Developer", "Send CV to recruiter@example.com today"]
+    for bad in [
+        ["AI Developer", "Send CV to recruiter@example.com today"],
+        ["AI Developer (recruiter@example.com)", "Build AI agents in Python."],
+        ["A" * 500, "Build AI agents in Python."],
+        ["AI Developer https://evil.example.com/phish", "Build AI agents in Python."],
+        ["AI Developer", "Visit https://evil.example.com for details."],
+    ]:
+        out = refresh_snapshot.attach_english_translations([job], translator=lambda _lines, b=bad: b)
+        assert "title_en" not in out[0]
 
-    out_pii = refresh_snapshot.attach_english_translations([job], translator=leaky_translator)
-    assert "title_en" not in out_pii[0]
+    # Cached entries with PII or injected URLs are rejected on load and attach
+    poisoned_cache = {
+        job["url"]: {
+            "title": job["title"],
+            "bullet_points": job["bullet_points"],
+            "title_en": "AI Developer +372 5123 4567",
+            "bullet_points_en": ["Build AI agents in Python."],
+        }
+    }
+    assert "title_en" not in refresh_snapshot.attach_english_translations([job], cache=poisoned_cache, translator=lambda _: None)[0]
+
+
+def test_translation_opener_disables_redirects():
+    handlers = [h for h in refresh_snapshot._TRANSLATION_OPENER.handlers if isinstance(h, urllib.request.HTTPRedirectHandler)]
+    assert [type(h) for h in handlers] == [refresh_snapshot._NoRedirectHandler]

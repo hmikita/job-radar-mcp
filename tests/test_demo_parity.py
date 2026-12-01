@@ -60,6 +60,8 @@ def test_js_and_python_scoring_and_allowlist_parity():
         ("javascript ja typescript arendaja", "Java"),
         ("arendame javas ja javaga teenuseid", "Java"),
         ("reactive süsteemid", "React"),
+        ("system reacts quickly to load", "React"),
+        ("service rests on idle nodes", "REST"),
         ("ehitame reacti ja reactis komponente", "React"),
         ("highly scalable architecture", "Scala"),
         ("kogemus machine\nlearning\u00a0mudelitega", "machine learning"),
@@ -106,7 +108,7 @@ def test_js_and_python_scoring_and_allowlist_parity():
           splitSkills: core.splitSkillsInput('Python, SQL; Docker\\n - AWS\\n * Go\\npython'),
           halfEven: [12.5, 13.5, 50.5, 62.5].map(core.roundHalfEven),
           sandboxWhitespace: core.scoreText('Kogemus machine\\nlearning ja deep\\u00a0learning mudelitega', ['machine learning', 'deep learning']),
-          enPresetAi: core.PRESETS_BY_LANG.en.ai,
+          presetAi: core.PRESETS.ai,
           translatedEn: core.displayJob({{
             title: 'AI-arendaja',
             title_en: 'AI Developer',
@@ -143,8 +145,7 @@ def test_js_and_python_scoring_and_allowlist_parity():
     assert js["halfEven"] == [round(12.5), round(13.5), round(50.5), round(62.5)]
     assert js["sandboxWhitespace"]["score"] == 100
     assert js["sandboxWhitespace"]["hits"] == ["machine learning", "deep learning"]
-    assert "architect" in js["enPresetAi"] and "automation" in js["enPresetAi"]
-    assert "arhitekt" not in js["enPresetAi"]
+    assert "LLM" in js["presetAi"] and "automat" in js["presetAi"]
     assert js["translatedEn"]["title"] == "AI Developer"
     assert js["translatedEn"]["showingTranslated"] is True
     assert js["translatedOrig"]["title"] == "AI-arendaja"
