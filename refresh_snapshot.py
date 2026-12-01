@@ -26,15 +26,19 @@ import job_radar
 SNAPSHOT_PATH = pathlib.Path(__file__).resolve().parent / "docs" / "jobs_snapshot.json"
 SOURCE = "cvkeskus.ee"
 MIN_JOBS = 3
-MAX_JOBS = 12
-MAX_PER_COMPANY = 2
-MAX_DETAIL_REQUESTS = 35
+MAX_JOBS = 30
+MAX_PER_COMPANY = 3
+MAX_DETAIL_REQUESTS = 60
 # An ad with fewer lines is usually just an image or a PDF, with nothing to score.
-MIN_BULLETS = 3
-PAGES = 4
-# search_jobs matches these as substrings of the ad's URL slug.
-DEVELOPER_WORDS = ["arendaja", "developer", "programmeerija", "software", "tehisaru", "ai-", "-ai-", "mlai", "devops", "arhitekt", "architect"]
-AI_TOKENS = {"ai", "ml", "mlai", "llm", "tehisaru", "tehisintellekti"}
+MIN_BULLETS = job_radar.LOW_TEXT_BULLETS
+PAGES = 6
+# search_jobs matches these against the words of the ad's URL slug.
+DEVELOPER_WORDS = [
+    "arendaja", "developer", "programmeerija", "software", "ai", "devops", "devsecops", "arhitekt", "architect",
+    "automation", "automat", "gtm", "full-stack", "fullstack", "backend", "frontend",
+]
+AI_TOKENS = {"ai", "ml", "mlai", "llm", "aisaas", "tehisaru", "tehisintellekt", "tehisintellekti"}
+AUTOMATION_TOKENS = {"automation", "gtm"}
 DEVELOPER_TOKENS = {"developer", "programmeerija", "software", "devops", "devsecops", "backend", "frontend", "fullstack"}
 IT_TOKENS = {
     "it", "engineer", "insener", "data", "andmebaasi", "andmehalduse", "security", "cloud", "architect",
@@ -256,12 +260,14 @@ def attach_english_translations(
 
 
 def relevance(slug: str) -> int:
-    """How strongly the slug (title + company) looks like an AI, developer or IT role. 0 means not at all."""
+    """How strongly the slug (title + company) looks like an AI, automation, developer or IT role. 0 means not at all."""
     tokens = set(slug.split("-")[:-1])  # the last token is the ad id
     score = 0
     if tokens & AI_TOKENS:
         score += 5
-    if tokens & DEVELOPER_TOKENS or any(t.endswith("arendaja") for t in tokens):
+    if tokens & AUTOMATION_TOKENS or any(t.startswith("automatiseerim") for t in tokens):
+        score += 4
+    if tokens & DEVELOPER_TOKENS or {"full", "stack"} <= tokens or any("arendaja" in t for t in tokens):
         score += 3
     if tokens & IT_TOKENS:
         score += 1
@@ -287,10 +293,12 @@ def is_active(valid_through: str, today: dt.date) -> bool:
 
 
 def snapshot_entry(slug: str, job: job_radar.Job) -> dict:
+    bullets = [b for b in job["bullet_points"] if not CONTACT.search(b)]
     return {
         **job,
         "slug": slug,
-        "bullet_points": [b for b in job["bullet_points"] if not CONTACT.search(b)],
+        "bullet_points": bullets,
+        "low_text": len(bullets) < job_radar.LOW_TEXT_BULLETS,
     }
 
 

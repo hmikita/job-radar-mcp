@@ -3,6 +3,7 @@
 import asyncio
 import email.message
 import io
+import json
 import pathlib
 import sys
 import urllib.error
@@ -269,9 +270,9 @@ def test_rank_jobs_keyword_prefilter(offline, monkeypatch):
 
 def test_rank_jobs_caps_pages(monkeypatch):
     seen = []
-    monkeypatch.setattr(job_radar, "search_jobs", lambda c, k, p: seen.append(p) or [])
+    monkeypatch.setattr(job_radar, "search_jobs", lambda c, k, p, e=None: seen.append(p) or [])
     job_radar.rank_jobs("it", ["x"], max_pages=99)
-    assert seen == [4]
+    assert seen == [6]
 
 
 @pytest.mark.parametrize("profile", [[], ["  "]])
@@ -373,4 +374,125 @@ def test_parse_listing_handles_null_jsonld_fields():
     ],
 )
 def test_exact_tech_and_whitespace_matching(text, keyword, expected):
+    assert job_radar._contains(text, keyword) is expected
+
+
+def _listing_site(monkeypatch, pages):
+    """Serve one IT listing page with the given {slug: ad page bytes}. Returns the requested URLs."""
+    category = f"{job_radar.BASE}/{job_radar.CATEGORIES['it']}"
+    listing = "".join(f'<a href="/{s}">x</a>' for s in pages).encode()
+    routes = {f"{category}?start=0": (200, None, listing), f"{category}?start=25": (200, None, b"")}
+    routes |= {f"{job_radar.BASE}/{s}": (200, None, body) for s, body in pages.items()}
+    return _fake_server(monkeypatch, routes)
+
+
+AI_SLUGS = [
+    "ai-agent-arendaja-firma-1000001",
+    "senior-mlai-engineer-firma-1000002",
+    "tehisaru-nounik-amet-1000003",
+    "aisaas-juht-telia-1000004",
+    "tehisintellekti-spetsialist-firma-1000005",
+    "focus-on-ai-manager-firma-1000006",
+]
+NOT_AI_SLUGS = [
+    "analuutik-kaitseressursside-amet-1000011",
+    "digijuht-tallinna-haigla-1000012",
+    "juhendaja-vaike-paike-huvikool-1000013",
+    "ulema-asetaitja-amet-1000014",
+    "retail-email-spetsialist-firma-1000015",
+]
+
+
+def test_search_jobs_short_keyword_matches_whole_slug_words_only(offline, monkeypatch):
+    _listing_site(monkeypatch, dict.fromkeys([*NOT_AI_SLUGS, *AI_SLUGS], b""))
+    assert [a["slug"] for a in job_radar.search_jobs("it", ["AI"])] == AI_SLUGS
+
+
+@pytest.mark.parametrize(
+    ("slug", "keyword", "expected"),
+    [
+        ("taisarendaja-firma-1000001", "arendaja", True),
+        ("full-stack-vanemarendajatehniline-omanik-1000001", "full-stack", True),
+        ("full-stack-developer-1000001", "full stack", True),
+        ("stack-of-full-developer-1000001", "full-stack", False),
+        ("ai-agentide-arendaja-1000001", "ai-agent", True),
+        ("haigla-agent-1000001", "ai-agent", False),
+        ("apinukk-firma-1000001", "api", False),
+        ("arendaja-firma-1000001", "1000001", False),
+        ("arendaja-firma-1000001", "-", False),
+    ],
+)
+def test_slug_matching_tokens_and_phrases(slug, keyword, expected):
+    assert job_radar._slug_matches(slug, keyword) is expected
+
+
+def test_exclude_keywords_filter_slugs_before_any_ad_is_fetched(offline, monkeypatch):
+    keep, bank, haigla = "python-arendaja-firma-1000001", "python-arendaja-coop-pank-1000002", "arendaja-haigla-1000003"
+    requested = _listing_site(monkeypatch, {s: _ad_page("ARENDAJA", "Arendad Pythoni teenuseid") for s in (keep, bank, haigla)})
+    assert [a["slug"] for a in job_radar.search_jobs("it", exclude_keywords=["pank", "haigla", " "])] == [keep]
+    # "ai" is a whole-word rule for exclusion too, so it must not drop "haigla".
+    assert len(job_radar.search_jobs("it", exclude_keywords=["ai"])) == 3
+    result = job_radar.rank_jobs("it", ["Python"], exclude_keywords=["pank", "haigla"])
+    assert [m["url"] for m in result["matches"]] == [f"{job_radar.BASE}/{keep}"]
+    assert result["scanned"] == 1
+    assert f"{job_radar.BASE}/{bank}" not in requested
+    assert f"{job_radar.BASE}/{haigla}" not in requested
+
+
+def test_rank_jobs_remote_only(offline, monkeypatch):
+    _listing_site(
+        monkeypatch,
+        {
+            "arendaja-kontor-1000001": _ad_page("ARENDAJA", "Arendad Pythoni teenuseid kontoris"),
+            "arendaja-kaug-1000002": _ad_page("ARENDAJA", "Arendad Pythoni teenuseid") + "<p>Kaugtöö võimalus</p>".encode(),
+        },
+    )
+    assert len(job_radar.rank_jobs("it", ["Python"])["matches"]) == 2
+    result = job_radar.rank_jobs("it", ["Python"], remote_only=True)
+    assert [m["url"] for m in result["matches"]] == [f"{job_radar.BASE}/arendaja-kaug-1000002"]
+    assert result["scanned"] == 2
+    assert result["skipped"] == []
+
+
+@pytest.mark.parametrize(("count", "low"), [(0, True), (2, True), (3, False)])
+def test_low_text_flags_sparse_ads(count, low):
+    items = "".join(f"<li>Arendad Pythoni teenuseid {i}</li>" for i in range(count))
+    description = f'<img src="kuulutus.png">{"<ul>" + items + "</ul>" if items else ""}'
+    posting = json.dumps({"@type": "JobPosting", "title": "Nõunik", "description": description})
+    job = job_radar.parse_listing(f'<script type="application/ld+json">{posting}</script>', URL)
+    assert job["low_text"] is low
+    assert job_radar._score(job, ["Python"])["low_text"] is low
+
+
+@pytest.mark.parametrize(
+    ("text", "keyword", "expected"),
+    [
+        ("tehisaru nõunik", "AI", True),
+        ("tehisintellekti rakendamine", "AI", True),
+        ("build ai agents", "tehisaru", True),
+        ("build ai agents", "tehisintellekt", True),
+        ("haigla aitab maintain email", "AI", False),
+        ("haigla aitab", "tehisaru", False),
+        ("kogenud tarkvaraarhitekt ja arhitektuur", "arhitekt", True),
+        ("senior solution architect", "arhitekt", True),
+        ("lahenduste arhitekti roll", "Architect", True),
+        ("agentide töövoogude loomine", "workflow", True),
+        ("uued töövood", "Workflow", True),
+        ("business workflows", "töövoog", True),
+        ("business workflows", "töövood", True),
+        ("töökoht tallinnas", "workflow", False),
+        ("otsime arendajat", "developer", True),
+        ("backend developer", "arendaja", True),
+        ("arendusjuht", "developer", False),
+        ("süsteemide liidestamine", "integration", True),
+        ("liidestuste haldus", "integrat", True),
+        ("api integrations", "liidestus", True),
+        ("mugav kasutajaliides", "integration", False),
+        ("andmebaaside haldus", "database", True),
+        ("database tuning", "andmebaas", True),
+        ("andmeanalüüs", "database", False),
+        ("protsesside automatiseerimine", "Automated", True),
+    ],
+)
+def test_bilingual_skill_groups(text, keyword, expected):
     assert job_radar._contains(text, keyword) is expected

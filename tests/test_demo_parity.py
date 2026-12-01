@@ -72,6 +72,17 @@ def test_js_and_python_scoring_and_allowlist_parity():
         ("build apis and production llms", "LLM"),
         ("computer science (cs) degree", "C"),
     ]
+    # Every group keyword against every group's sample words, including near misses.
+    texts = [
+        "ai-agent", "tehisaru nõunik", "tehisintellekti kasutamine", "haigla aitab maintain",
+        "architecture", "tarkvaraarhitekt", "arhitektuur", "architects",
+        "workflows", "töövoog", "töövoogude disain", "töövood", "töökoht",
+        "developers", "arendajat", "arendus",
+        "integrations", "integratsioon", "liidestamise", "liidestus", "kasutajaliides",
+        "databases", "andmebaaside", "andmeanalüüs", "automated", "automatiseerimine",
+    ]
+    group_keywords = [k for keywords, _ in job_radar._ALIAS_GROUPS for k in keywords]
+    cases_contains += [(text, k.upper() if k == "ai" else k) for text in texts for k in group_keywords]
     cases_urls = [
         "https://www.cvkeskus.ee/ai-arendaja-1066842",
         "https://www.cvkeskus.ee/ai-arendaja-1066842\n",
@@ -112,6 +123,16 @@ def test_js_and_python_scoring_and_allowlist_parity():
           halfEven: [12.5, 13.5, 50.5, 62.5].map(core.roundHalfEven),
           sandboxWhitespace: core.scoreText('Kogemus machine\\nlearning ja deep\\u00a0learning mudelitega', ['machine learning', 'deep learning']),
           presetAi: core.PRESETS.ai,
+          highlights: [
+            ['Tehisaru ja AI-agendid aitavad haiglat', 'AI'],
+            ['Build AI agents', 'tehisaru'],
+            ['Tarkvaraarhitekti roll', 'architect'],
+            ['Süsteemi arhitekti roll', 'architect'],
+            ['Solution Architects wanted', 'arhitekt'],
+            ['Agentide Töövoogude disain', 'workflow'],
+            ['Business workflows', 'töövoog'],
+          ].map(([text, k]) => text.match(core.buildKeywordRegex(k, 'giu'))),
+          sparseScore: core.scoreJob({{ title: 'Nõunik', bullet_points: [] }}, ['AI']),
           highlightAutomationEn: 'Automated business workflows'.match(core.buildKeywordRegex('Automation', 'giu')),
           highlightAutomationEt: 'Protsesside automatiseerimine ja agentide töö'.match(core.buildKeywordRegex('Automation', 'giu')),
           translatedEn: core.displayJob({{
@@ -151,6 +172,16 @@ def test_js_and_python_scoring_and_allowlist_parity():
     assert js["sandboxWhitespace"]["score"] == 100
     assert js["sandboxWhitespace"]["hits"] == ["machine learning", "deep learning"]
     assert "LLM" in js["presetAi"] and "Automation" in js["presetAi"] and "automat" not in js["presetAi"]
+    assert js["highlights"] == [
+        ["Tehisaru", "AI"],
+        ["AI"],
+        None,  # inside a compound: stems match only at the start of a word
+        ["arhitekti"],
+        ["Architects"],
+        ["Töövoogude"],
+        ["workflows"],
+    ]
+    assert js["sparseScore"]["low_text"] is True
     assert js["highlightAutomationEn"] == ["Automated"]
     assert js["highlightAutomationEt"] == ["automatiseerimine"]
     assert js["translatedEn"]["title"] == "AI Developer"

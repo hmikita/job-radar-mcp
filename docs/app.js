@@ -5,7 +5,8 @@
   const BASE = `https://${HOST}`;
   const LISTING_URL = /^https:\/\/www\.cvkeskus\.ee\/[a-z0-9-]+-[0-9]{7}$/;
   const WORD = "\\p{L}\\p{N}_";
-  const TEST_COUNT = 152;
+  const TEST_COUNT = 197;
+  const LOW_TEXT_BULLETS = 3;
   const CARD_MAX_TAGS = 4;
   const BULLET_PREVIEW_COUNT = 6;
 
@@ -40,7 +41,7 @@
 
   const JOB_FIELDS = [
     "url", "title", "company", "posted", "valid_through",
-    "employment_type", "salary", "remote_possible", "bullet_points",
+    "employment_type", "salary", "remote_possible", "bullet_points", "low_text",
   ];
 
   // Pure core logic — mirrored 1:1 with job_radar.py and cross-tested via Node in pytest.
@@ -75,18 +76,23 @@
   const EXACT_TECH_CONSONANT = new Set(["react", "rest", "redis", "rust", "swift"]);
   const ET_VOWEL_SUFFIX = "(?:s|t|ga|le|st|ni|na|ta|ks|l|lt|d)?";
   const ET_CONSONANT_SUFFIX = "(?:[ie](?:s|t|ga|le|st|ni|na|ta|ks|l|lt|d)?)?";
-  // Human-readable UI labels mapped to shared bilingual roots under the hood (mirrored with job_radar.py).
-  const STEM_ALIASES = {
-    automation: "automat",
-    automated: "automat",
-    automate: "automat",
-    automatiseerimine: "automat",
-  };
+  // Bilingual ET<->EN skill groups: [keywords that select the group, stems searched for any of them].
+  // Mirrored with job_radar.py.
+  const ALIAS_GROUPS = [
+    [["ai", "tehisaru", "tehisintellekt"], ["ai", "tehisaru", "tehisintellekt"]],
+    [["architect", "arhitekt"], ["architect", "arhitekt"]],
+    [["automation", "automated", "automate", "automatiseerimine", "automat"], ["automat"]],
+    [["workflow", "töövoog", "töövood"], ["workflow", "töövoo"]],
+    [["developer", "arendaja"], ["developer", "arendaja"]],
+    [["integration", "integrat", "liidestus", "liidestamine"], ["integrat", "liidestus", "liidestam"]],
+    [["database", "andmebaas"], ["database", "andmebaas"]],
+  ];
+  const STEM_ALIASES = new Map(
+    ALIAS_GROUPS.flatMap(([keywords, stems]) => keywords.map((k) => [k, stems]))
+  );
 
-  function buildKeywordRegex(keyword, flags = "u") {
-    let word = String(keyword).toLowerCase().trim().replace(/\s+/g, " ");
-    if (!word) return null;
-    word = STEM_ALIASES[word] || word;
+  // The trailing [WORD]* on long stems makes highlights cover the whole inflected word.
+  function stemPattern(word) {
     const escaped = escapeRegex(word).replace(/ /g, "\\s+");
     let pattern = `(?<![${WORD}])${escaped}`;
     if (new RegExp(`[^${WORD}\\s-]`, "u").test(word)) {
@@ -102,7 +108,14 @@
     } else {
       pattern += `[${WORD}]*`;
     }
-    return new RegExp(pattern, flags);
+    return pattern;
+  }
+
+  function buildKeywordRegex(keyword, flags = "u") {
+    const word = String(keyword).toLowerCase().trim().replace(/\s+/g, " ");
+    if (!word) return null;
+    const stems = STEM_ALIASES.get(word) || [word];
+    return new RegExp(stems.map(stemPattern).join("|"), flags);
   }
 
   function containsKeyword(haystack, keyword) {
@@ -127,7 +140,8 @@
   function scoreJob(job, profileKeywords) {
     const combined = [job.title, ...(job.bullet_points || [])].join(" ");
     const { score, hits, misses } = scoreText(combined, profileKeywords);
-    return { url: job.url, title: job.title, company: job.company, score, hits, misses };
+    const low_text = (job.bullet_points || []).length < LOW_TEXT_BULLETS;
+    return { url: job.url, title: job.title, company: job.company, score, hits, misses, low_text };
   }
 
   function displayJob(job, currentLang, showOriginal = false) {
@@ -290,6 +304,8 @@
       modeLiveNote: (time) => `Igapäevane värskendus · ${time} (Eesti aeg)`,
       remoteYes: "Kaugtöö",
       noSalary: "Palk märkimata",
+      lowText: "Vähe teksti",
+      lowTextHint: "Alla 3 loetud rea (sageli pilt või PDF) — kontrolli originaalkuulutust.",
       posted: "Lisatud",
       validThrough: "Kehtib kuni",
       expired: "Aegunud",
@@ -422,6 +438,8 @@
       modeLiveNote: (time) => `Updated daily · ${time} (Tallinn time)`,
       remoteYes: "Remote",
       noSalary: "Salary not listed",
+      lowText: "Little text",
+      lowTextHint: "Under 3 parsed lines (often an image or PDF ad) — check the original.",
       posted: "Posted",
       validThrough: "Open until",
       expired: "Expired",
@@ -523,6 +541,7 @@
         employment_type: "FULL_TIME",
         salary: null,
         remote_possible: true,
+        low_text: false,
         bullet_points: [
           "Mõtled välja strateegilised AI workflow lahendused alates sellest, mis andmeid ja süsteeme agent kasutab, kuni selleni, kus peab jääma human in the loop.",
           "Sul on tehniline taust ehk tunned API-sid, MCP-d ja erinevaid integratsioone ning oled kasutanud suuremaid LLM-lahendusi reaalsete äriprobleemide lahendamiseks.",
@@ -544,6 +563,7 @@
         employment_type: "FULL_TIME",
         salary: null,
         remote_possible: true,
+        low_text: false,
         bullet_points: [
           "Design, build and optimise components of the Core AI Platform across MLOps, data and GenAI layers.",
           "Tune and optimize live services and infrastructure to reach best cost/performance - Kubernetes, vLLM and AWS.",
@@ -596,6 +616,7 @@
           salary: text(j.salary) || null,
           remote_possible: j.remote_possible === true,
           bullet_points: bullets,
+          low_text: bullets.length < LOW_TEXT_BULLETS,
         };
         if (titleEn && bulletsEn.length) {
           item.title_en = titleEn;
@@ -659,6 +680,12 @@
     if (className) node.className = className;
     if (text !== undefined) node.textContent = text;
     return node;
+  }
+
+  function lowTextBadge(t) {
+    const badge = el("span", "badge miss", t.lowText);
+    badge.title = t.lowTextHint;
+    return badge;
   }
 
   function buildRingNode(score) {
@@ -917,6 +944,7 @@
       }
       if (isExpired(job)) meta.append(el("span", "badge danger", t.expired));
       if (job.remote_possible) meta.append(el("span", "badge remote", t.remoteYes));
+      if (match.low_text) meta.append(lowTextBadge(t));
       main.append(meta);
 
       const tags = el("div", "tag-row");
@@ -978,6 +1006,7 @@
         dMeta.append(el("span", "", `· ${t.noSalary}`));
       }
       if (job.remote_possible) dMeta.append(el("span", "badge remote", t.remoteYes));
+      if (match.low_text) dMeta.append(lowTextBadge(t));
       const dates = [
         job.posted && `${t.posted}: ${job.posted}`,
         job.valid_through && `${t.validThrough}: ${job.valid_through}`,

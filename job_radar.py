@@ -28,7 +28,7 @@ from mcp.types import ToolAnnotations
 try:
     __version__ = importlib.metadata.version("job-radar-mcp")
 except importlib.metadata.PackageNotFoundError:
-    __version__ = "0.3.0"
+    __version__ = "0.4.0"
 
 HOST = "www.cvkeskus.ee"
 BASE = f"https://{HOST}"
@@ -42,6 +42,8 @@ CATEGORIES = {
 LISTING_URL = re.compile(r"\Ahttps://www\.cvkeskus\.ee/[a-z0-9-]+-[0-9]{7}\Z")
 LISTING_HREF = re.compile(r'href="/([a-z0-9-]+-[0-9]{7})"')
 PAGE_SIZE = 25
+# Fewer parsed lines than this usually means the ad is an image or a PDF, so a low score says little.
+LOW_TEXT_BULLETS = 3
 MAX_BYTES = 2_000_000
 CACHE_TTL = 900
 CACHE_MAX_ENTRIES = 200
@@ -81,6 +83,7 @@ class Job(TypedDict):
     salary: str | None
     remote_possible: bool
     bullet_points: list[str]
+    low_text: bool
 
 
 class Match(TypedDict):
@@ -90,6 +93,7 @@ class Match(TypedDict):
     score: int
     hits: list[str]
     misses: list[str]
+    low_text: bool
 
 
 class Ranking(TypedDict):
@@ -251,6 +255,7 @@ def parse_listing(page: str, url: str) -> Job:
     emp_type = posting.get("employmentType") or ""
     if isinstance(emp_type, list):
         emp_type = ", ".join(str(x) for x in emp_type if x is not None)
+    bullet_points = [i for i in items if 10 < len(i) < 400][:30]
     return {
         "url": url,
         "title": title,
@@ -260,7 +265,8 @@ def parse_listing(page: str, url: str) -> Job:
         "employment_type": str(emp_type),
         "salary": salary_text,
         "remote_possible": bool(REMOTE_WORDS.search(visible)) or "kodukontor" in url,
-        "bullet_points": [i for i in items if 10 < len(i) < 400][:30],
+        "bullet_points": bullet_points,
+        "low_text": len(bullet_points) < LOW_TEXT_BULLETS,
     }
 
 
@@ -271,27 +277,26 @@ _EXACT_TECH_VOWEL = frozenset({"java", "scala"})
 _EXACT_TECH_CONSONANT = frozenset({"react", "rest", "redis", "rust", "swift"})
 _ET_VOWEL_SUFFIX = r"(?:s|t|ga|le|st|ni|na|ta|ks|l|lt|d)?"
 _ET_CONSONANT_SUFFIX = r"(?:[ie](?:s|t|ga|le|st|ni|na|ta|ks|l|lt|d)?)?"
-# Human-readable UI words mapped to shared bilingual roots under the hood.
-_STEM_ALIASES = {
-    "automation": "automat",
-    "automated": "automat",
-    "automate": "automat",
-    "automatiseerimine": "automat",
-}
+# Bilingual ET<->EN skill groups: (keywords that select the group, stems searched for any of them).
+# Each stem keeps its own boundary rule, so the two-letter "ai" still matches only as a whole word.
+# "töövoo" covers töövoog, töövoo, töövood and töövoogude.
+_ALIAS_GROUPS = (
+    (("ai", "tehisaru", "tehisintellekt"), ("ai", "tehisaru", "tehisintellekt")),
+    (("architect", "arhitekt"), ("architect", "arhitekt")),
+    (("automation", "automated", "automate", "automatiseerimine", "automat"), ("automat",)),
+    (("workflow", "töövoog", "töövood"), ("workflow", "töövoo")),
+    (("developer", "arendaja"), ("developer", "arendaja")),
+    (
+        ("integration", "integrat", "liidestus", "liidestamine"),
+        ("integrat", "liidestus", "liidestam"),
+    ),
+    (("database", "andmebaas"), ("database", "andmebaas")),
+)
+_STEM_ALIASES = {keyword: stems for keywords, stems in _ALIAS_GROUPS for keyword in keywords}
 
 
-def _contains(haystack: str, keyword: str) -> bool:
-    """Case-insensitive keyword match against an already lowercased haystack.
-
-    Technical tokens with punctuation (C#, .NET, Node.js, CI/CD) and short keywords (<=2 chars exact,
-    3 chars allowing English plural 's' e.g. API -> APIs) require word boundaries. Collision-prone tech
-    names allow Estonian case endings only. Longer words and phrases match as a prefix for Estonian stems,
-    and clean bilingual UI labels (e.g. 'Automation') map to their universal root under the hood.
-    """
-    word = re.sub(r"\s+", " ", keyword.lower().strip())
-    if not word:
-        return False
-    word = _STEM_ALIASES.get(word, word)
+def _stem_pattern(word: str) -> str:
+    """Regex for one lowercased word or phrase, with the boundary rule that fits its shape."""
     escaped = re.escape(word).replace(r"\ ", r"\s+")
     pattern = rf"(?<!\w){escaped}"
     if re.search(r"[^\w\s-]", word):
@@ -304,7 +309,46 @@ def _contains(haystack: str, keyword: str) -> bool:
         pattern += rf"{_ET_VOWEL_SUFFIX}(?!\w)"
     elif word in _EXACT_TECH_CONSONANT:
         pattern += rf"{_ET_CONSONANT_SUFFIX}(?!\w)"
-    return re.search(pattern, haystack) is not None
+    return pattern
+
+
+def _contains(haystack: str, keyword: str) -> bool:
+    """Case-insensitive keyword match against an already lowercased haystack.
+
+    Technical tokens with punctuation (C#, .NET, Node.js, CI/CD) and short keywords (<=2 chars exact,
+    3 chars allowing English plural 's' e.g. API -> APIs) require word boundaries. Collision-prone tech
+    names allow Estonian case endings only. Longer words and phrases match as a prefix for Estonian stems,
+    and keywords in a bilingual group (e.g. 'AI' <-> 'tehisaru') match any stem of that group.
+    """
+    word = re.sub(r"\s+", " ", keyword.lower().strip())
+    if not word:
+        return False
+    return any(re.search(_stem_pattern(stem), haystack) for stem in _STEM_ALIASES.get(word, (word,)))
+
+
+# Short keywords match whole slug tokens only; these are the extra tokens that also count.
+_SLUG_ALIASES = {"ai": frozenset({"ai", "mlai", "aisaas", "tehisaru", "tehisintellekt", "tehisintellekti"})}
+
+
+def _slug_matches(slug: str, keyword: str) -> bool:
+    """Match a keyword against the hyphen-separated tokens of an ad slug (the trailing ad id is ignored).
+
+    A part of up to 3 characters must equal a token (or a known alias), so "ai" never matches "haigla".
+    A longer part may sit inside a token ("arendaja" -> "taisarendaja"). A keyword containing spaces or
+    hyphens must match consecutive tokens.
+    """
+    tokens = slug.split("-")[:-1]
+    parts = [p for p in re.split(r"[\s-]+", keyword.lower()) if p]
+    if not parts:
+        return False
+
+    def matches(token: str, part: str) -> bool:
+        return token in _SLUG_ALIASES.get(part, (part,)) if len(part) <= 3 else part in token
+
+    return any(
+        all(matches(token, part) for token, part in zip(tokens[start:], parts))
+        for start in range(len(tokens) - len(parts) + 1)
+    )
 
 
 def _normalize_keywords(profile_keywords: list[str]) -> list[str]:
@@ -328,7 +372,15 @@ def _score(job: Job, profile_keywords: list[str]) -> Match:
     hits = [k for k in unique_kw if _contains(haystack, k)]
     misses = [k for k in unique_kw if k not in hits]
     score = round(100 * len(hits) / max(len(unique_kw), 1))
-    return {"url": job["url"], "title": job["title"], "company": job["company"], "score": score, "hits": hits, "misses": misses}
+    return {
+        "url": job["url"],
+        "title": job["title"],
+        "company": job["company"],
+        "score": score,
+        "hits": hits,
+        "misses": misses,
+        "low_text": len(job["bullet_points"]) < LOW_TEXT_BULLETS,
+    }
 
 
 mcp = MCPServer(
@@ -343,13 +395,17 @@ def search_jobs(
     category: Literal["it", "assisteerimine", "muuk", "logistika"],
     keywords: list[str] | None = None,
     max_pages: int = 4,
+    exclude_keywords: list[str] | None = None,
 ) -> list[dict]:
     """List job ads in a cvkeskus.ee category. Optional keywords filter on the ad's URL slug (title + company).
 
-    Returns up to 25 ads per page as {url, slug}. max_pages is capped at 20.
+    An ad is kept if any of keywords matches and none of exclude_keywords does. Keywords of up to 3 characters
+    match whole slug words only ("ai" also matches "mlai" and "tehisaru"); longer ones also match inside a word.
+    Slugs have no diacritics. Returns up to 25 ads per page as {url, slug}. max_pages is capped at 20.
     """
     slug_cat = CATEGORIES[category]
-    words = [w.lower().strip() for w in (keywords or []) if w.strip()]
+    words = [w.strip() for w in (keywords or []) if w.strip()]
+    excluded = [w.strip() for w in (exclude_keywords or []) if w.strip()]
     seen: dict[str, dict] = {}
     for page in range(min(max(max_pages, 1), 20)):
         text = _fetch(f"{BASE}/{slug_cat}?start={page * PAGE_SIZE}")
@@ -357,7 +413,9 @@ def search_jobs(
         if not found:
             break
         for slug in found:
-            if slug not in seen and (not words or any(w in slug for w in words)):
+            if any(_slug_matches(slug, w) for w in excluded):
+                continue
+            if slug not in seen and (not words or any(_slug_matches(slug, w) for w in words)):
                 seen[slug] = {"url": f"{BASE}/{slug}", "slug": slug}
     return list(seen.values())
 
@@ -386,26 +444,36 @@ def rank_jobs(
     keywords: list[str] | None = None,
     max_pages: int = 2,
     top_n: int = 5,
+    exclude_keywords: list[str] | None = None,
+    remote_only: bool = False,
 ) -> Ranking:
     """Search a category, score every found ad against profile_keywords and return the best ones, highest score first.
 
     Optional keywords pre-filter ads by URL slug. Each uncached ad costs one request (max 1/second), so a broad
-    search takes about a minute; narrow it with keywords. max_pages is capped at 4 and top_n at 25.
-    Returns {matches, scanned, skipped}; skipped lists ads that could not be read.
+    search takes a few minutes; narrow it with keywords or exclude_keywords (slug filter applied before any ad
+    is fetched). remote_only keeps only ads with remote_possible, which is known only after fetching an ad.
+    max_pages is capped at 6 and top_n at 25. Returns {matches, scanned, skipped}; scanned counts every ad read,
+    skipped lists ads that could not be read. A match with low_text had under 3 parsed lines (often an image or
+    PDF ad), so check the original before trusting its score.
     """
     clean_kw = _normalize_keywords(profile_keywords)
     if not clean_kw:
         raise ToolError("profile_keywords must contain at least one non-empty keyword")
-    found = search_jobs(category, keywords, min(max_pages, 4))
+    found = search_jobs(category, keywords, min(max_pages, 6), exclude_keywords)
+    scanned = 0
     matches: list[Match] = []
     skipped: list[str] = []
     for ad in found:
         try:
-            matches.append(_score(job_details(ad["url"]), clean_kw))
+            job = job_details(ad["url"])
         except (Blocked, OSError, http.client.HTTPException):
             skipped.append(ad["url"])
+            continue
+        scanned += 1
+        if job["remote_possible"] or not remote_only:
+            matches.append(_score(job, clean_kw))
     matches.sort(key=lambda m: m["score"], reverse=True)  # stable: ties keep the site's listing order
-    return {"matches": matches[: min(max(top_n, 1), 25)], "scanned": len(matches), "skipped": skipped}
+    return {"matches": matches[: min(max(top_n, 1), 25)], "scanned": scanned, "skipped": skipped}
 
 
 def main() -> None:

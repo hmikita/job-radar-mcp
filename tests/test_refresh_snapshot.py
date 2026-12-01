@@ -3,6 +3,7 @@
 import datetime as dt
 import json
 import urllib.error
+import urllib.request
 
 import pytest
 
@@ -110,7 +111,16 @@ def test_ads_are_ranked_capped_and_limited_per_company(offline, monkeypatch):
 
 @pytest.mark.parametrize(
     "slug",
-    ["it-juht-x-1000001", "devops-insener-x-1000001", "taisarendaja-x-1000001", "senior-mlai-engineer-x-1000001"],
+    [
+        "it-juht-x-1000001",
+        "devops-insener-x-1000001",
+        "taisarendaja-x-1000001",
+        "senior-mlai-engineer-x-1000001",
+        "aisaas-ja-andmeteenuste-juht-x-1000001",
+        "lead-gtm-engineer-x-1000001",
+        "full-stack-vanemarendajatehniline-omanik-x-1000001",
+        "protsesside-automatiseerimise-juht-x-1000001",
+    ],
 )
 def test_it_slugs_are_relevant(slug):
     assert refresh_snapshot.relevance(slug) > 0
@@ -119,6 +129,13 @@ def test_it_slugs_are_relevant(slug):
 @pytest.mark.parametrize("slug", ["klienditeenindaja-x-1000001", "maintenance-manager-x-1000001", "arendusjuht-x-1000001"])
 def test_other_slugs_are_not_relevant(slug):
     assert refresh_snapshot.relevance(slug) == 0
+
+
+def test_low_text_is_recomputed_after_contact_lines_are_removed():
+    page = _page("Firma OÜ", bullets=[*BULLETS[:2], "Saada CV aadressile mari@firma.ee juba täna"])
+    job = job_radar.parse_listing(page.decode(), f"{job_radar.BASE}/arendaja-1000001")
+    assert job["low_text"] is False
+    assert refresh_snapshot.snapshot_entry("arendaja-1000001", job)["low_text"] is True
 
 
 def test_contact_details_are_not_republished(offline, monkeypatch):
@@ -235,6 +252,7 @@ def test_committed_snapshot_has_only_real_ad_links():
         assert job_radar.LISTING_URL.fullmatch(job["url"])
         assert job["url"] == f"{job_radar.BASE}/{job['slug']}"
         assert not any(refresh_snapshot.CONTACT.search(b) for b in job["bullet_points"])
+        assert job["low_text"] is (len(job["bullet_points"]) < job_radar.LOW_TEXT_BULLETS)
         if "title_en" in job or "bullet_points_en" in job:
             assert refresh_snapshot.is_valid_translation(
                 job["title"], job["bullet_points"], job.get("title_en"), job.get("bullet_points_en")
