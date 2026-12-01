@@ -55,6 +55,9 @@ def test_js_and_python_scoring_and_allowlist_parity():
         ("c# ja .net teenused ning ci/cd torud", "C"),
         ("asp.net core arendaja", ".NET"),
         ("protsesside automatiseerimine", "automat"),
+        ("protsesside automatiseerimine", "Automation"),
+        ("automated business workflows", "Automation"),
+        ("automated business workflows", "automatiseerimine"),
         ("node.js ja typescript", "Node.js"),
         ("node.jsx komponent", "Node.js"),
         ("javascript ja typescript arendaja", "Java"),
@@ -109,6 +112,8 @@ def test_js_and_python_scoring_and_allowlist_parity():
           halfEven: [12.5, 13.5, 50.5, 62.5].map(core.roundHalfEven),
           sandboxWhitespace: core.scoreText('Kogemus machine\\nlearning ja deep\\u00a0learning mudelitega', ['machine learning', 'deep learning']),
           presetAi: core.PRESETS.ai,
+          highlightAutomationEn: 'Automated business workflows'.match(core.buildKeywordRegex('Automation', 'giu')),
+          highlightAutomationEt: 'Protsesside automatiseerimine ja agentide töö'.match(core.buildKeywordRegex('Automation', 'giu')),
           translatedEn: core.displayJob({{
             title: 'AI-arendaja',
             title_en: 'AI Developer',
@@ -145,7 +150,9 @@ def test_js_and_python_scoring_and_allowlist_parity():
     assert js["halfEven"] == [round(12.5), round(13.5), round(50.5), round(62.5)]
     assert js["sandboxWhitespace"]["score"] == 100
     assert js["sandboxWhitespace"]["hits"] == ["machine learning", "deep learning"]
-    assert "LLM" in js["presetAi"] and "automat" in js["presetAi"]
+    assert "LLM" in js["presetAi"] and "Automation" in js["presetAi"] and "automat" not in js["presetAi"]
+    assert js["highlightAutomationEn"] == ["Automated"]
+    assert js["highlightAutomationEt"] == ["automatiseerimine"]
     assert js["translatedEn"]["title"] == "AI Developer"
     assert js["translatedEn"]["showingTranslated"] is True
     assert js["translatedOrig"]["title"] == "AI-arendaja"

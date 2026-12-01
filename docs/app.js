@@ -10,7 +10,7 @@
   const BULLET_PREVIEW_COUNT = 6;
 
   const PRESETS = {
-    ai: ["AI", "agent", "MCP", "API", "workflow", "automat", "Python", "LLM"],
+    ai: ["AI", "agent", "MCP", "API", "workflow", "Automation", "Python", "LLM"],
     backend: ["Python", "Java", "SQL", "API", "Kafka", "AWS", "Docker", "CI/CD"],
     devops: ["Kubernetes", "Docker", "AWS", "Linux", "CI/CD", "Terraform", "security"],
     fullstack: ["TypeScript", "React", "Node.js", "SQL", "API", "Git", "C#"],
@@ -75,10 +75,18 @@
   const EXACT_TECH_CONSONANT = new Set(["react", "rest", "redis", "rust", "swift"]);
   const ET_VOWEL_SUFFIX = "(?:s|t|ga|le|st|ni|na|ta|ks|l|lt|d)?";
   const ET_CONSONANT_SUFFIX = "(?:[ie](?:s|t|ga|le|st|ni|na|ta|ks|l|lt|d)?)?";
+  // Human-readable UI labels mapped to shared bilingual roots under the hood (mirrored with job_radar.py).
+  const STEM_ALIASES = {
+    automation: "automat",
+    automated: "automat",
+    automate: "automat",
+    automatiseerimine: "automat",
+  };
 
   function buildKeywordRegex(keyword, flags = "u") {
-    const word = String(keyword).toLowerCase().trim().replace(/\s+/g, " ");
+    let word = String(keyword).toLowerCase().trim().replace(/\s+/g, " ");
     if (!word) return null;
+    word = STEM_ALIASES[word] || word;
     const escaped = escapeRegex(word).replace(/ /g, "\\s+");
     let pattern = `(?<![${WORD}])${escaped}`;
     if (new RegExp(`[^${WORD}\\s-]`, "u").test(word)) {
@@ -91,6 +99,8 @@
       pattern += `${ET_VOWEL_SUFFIX}(?![${WORD}])`;
     } else if (EXACT_TECH_CONSONANT.has(word)) {
       pattern += `${ET_CONSONANT_SUFFIX}(?![${WORD}])`;
+    } else {
+      pattern += `[${WORD}]*`;
     }
     return new RegExp(pattern, flags);
   }
@@ -217,6 +227,7 @@
       PRESETS,
       normalizeKeywords,
       splitSkillsInput,
+      buildKeywordRegex,
       containsKeyword,
       roundHalfEven,
       scoreText,
@@ -354,7 +365,7 @@
       a2Desc: "urlsplit() kontrollib protokolli, täpset hosti, porte, userinfo'd ja kaustateed. Suunamised võõrale domeenile peatatakse enne ühenduse avamist.",
       a3Step: "03 · Reeglipõhine",
       a3Title: "Täpne koodipõhine skoor",
-      a3Desc: "Java ei kattu JavaScriptiga, C ei kattu C#-ga, .NET ei kattu ASP.NET-ga ning eesti käänded (automat → automatiseerimine) töötavad nii Pythonis kui JS-is.",
+      a3Desc: "Java ei kattu JavaScriptiga, C ei kattu C#-ga, .NET ei kattu ASP.NET-ga ning täissõnad (nt Automation) püüavad kapoti all nii eesti kui inglise käänded nii Pythonis kui JS-is.",
       a4Step: "04 · Automaatika",
       a4Title: "Testid ja igapäevane uuendus",
       a4Desc: "Lõimekindel 1 req/s piirang, 15m vahemälu, 2 MB limiit, offline pytest + JS/Python pariteeditestid ja igapäevane fail-safe GitHub Actions uuendus.",
@@ -486,7 +497,7 @@
       a2Desc: "urlsplit() verifies scheme, exact host, port, userinfo and path. Off-host redirects are refused before opening a socket.",
       a3Step: "03 · Deterministic",
       a3Title: "Pure-Code Scoring",
-      a3Desc: "Java never matches JavaScript, C never matches C#, .NET never matches ASP.NET, and longer stems match Estonian inflections. Shared across Python and JS.",
+      a3Desc: "Java never matches JavaScript, C never matches C#, .NET never matches ASP.NET, and clean labels like Automation match both English and Estonian inflections across Python and JS.",
       a4Step: "04 · Automated",
       a4Title: "Verified CI & Daily Snapshot",
       a4Desc: "Thread-safe 1 req/s cap, 15m cache, 2 MB limit, offline pytest + JS/Python parity suite, and a fail-safe daily GitHub Actions snapshot.",

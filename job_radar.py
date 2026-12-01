@@ -271,6 +271,13 @@ _EXACT_TECH_VOWEL = frozenset({"java", "scala"})
 _EXACT_TECH_CONSONANT = frozenset({"react", "rest", "redis", "rust", "swift"})
 _ET_VOWEL_SUFFIX = r"(?:s|t|ga|le|st|ni|na|ta|ks|l|lt|d)?"
 _ET_CONSONANT_SUFFIX = r"(?:[ie](?:s|t|ga|le|st|ni|na|ta|ks|l|lt|d)?)?"
+# Human-readable UI words mapped to shared bilingual roots under the hood.
+_STEM_ALIASES = {
+    "automation": "automat",
+    "automated": "automat",
+    "automate": "automat",
+    "automatiseerimine": "automat",
+}
 
 
 def _contains(haystack: str, keyword: str) -> bool:
@@ -278,11 +285,13 @@ def _contains(haystack: str, keyword: str) -> bool:
 
     Technical tokens with punctuation (C#, .NET, Node.js, CI/CD) and short keywords (<=2 chars exact,
     3 chars allowing English plural 's' e.g. API -> APIs) require word boundaries. Collision-prone tech
-    names allow Estonian case endings only. Longer words and phrases match as a prefix for Estonian stems.
+    names allow Estonian case endings only. Longer words and phrases match as a prefix for Estonian stems,
+    and clean bilingual UI labels (e.g. 'Automation') map to their universal root under the hood.
     """
     word = re.sub(r"\s+", " ", keyword.lower().strip())
     if not word:
         return False
+    word = _STEM_ALIASES.get(word, word)
     escaped = re.escape(word).replace(r"\ ", r"\s+")
     pattern = rf"(?<!\w){escaped}"
     if re.search(r"[^\w\s-]", word):
