@@ -73,10 +73,10 @@ Example prompt: *"Use job-radar to rank Estonian IT jobs (or `toitlustus` barten
 
 ## Daily Demo Snapshot & Development
 
-`refresh_snapshot.py` refreshes `docs/jobs_snapshot.json` daily via `.github/workflows/refresh-demo.yml` using `job_radar.py`'s own allowlist and 1 req/s rate limiter. It keeps up to 30 AI, automation, developer and IT ads (at most 3 per company, 60 ad requests) from the first 6 IT listing pages, leaving out sparse ads. It strips recruiter emails/phones (including obfuscated `(at)` and spaced/hyphenated local numbers), writes atomically, and leaves the previous snapshot intact if fewer than 3 valid ads are fetched. Existing English translations for unchanged Estonian ads are cached automatically; if `DEEPL_API_KEY` or `GEMINI_API_KEY` is configured as a repository secret, newly fetched Estonian ads are also translated to English (fail-safe if unset or unavailable).
+`refresh_snapshot.py` refreshes `docs/jobs_snapshot.json` daily via `.github/workflows/refresh-demo.yml` using `job_radar.py`'s own allowlist and 1 req/s rate limiter. It keeps up to 30 AI, automation, developer and IT ads (at most 3 per company, 60 ad requests) from the first 6 IT listing pages, leaving out sparse ads. It strips recruiter emails/phones (including obfuscated `(at)` and spaced/hyphenated local numbers), writes atomically, and leaves the previous snapshot intact if fewer than 3 valid ads are fetched. Existing English translations for unchanged Estonian ads are cached automatically; if `DEEPL_API_KEY` or `GEMINI_API_KEY` is configured as a repository secret, newly fetched ads are also translated (ET→EN and EN→ET). Ads still missing a needed translation are left out of the snapshot; if that would empty a sector or a translation direction, the previous snapshot is kept and the run succeeds with a warning.
 
 ```bash
-.venv/bin/pytest -q                  # 257 offline tests: Python, JS/Python parity, CSP
+.venv/bin/pytest -q                  # 262 offline tests: Python, JS/Python parity, CSP
 .venv/bin/python smoke_client.py     # live stdio MCP round-trip against cvkeskus.ee
 .venv/bin/python refresh_snapshot.py # refresh docs/jobs_snapshot.json locally
 ```

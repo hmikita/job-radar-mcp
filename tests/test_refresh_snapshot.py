@@ -52,6 +52,10 @@ def _good_ads(count) -> dict[str, bytes | int]:
     return {f"python-arendaja-firma{i}-100000{i}": _page(f"Firma{i} OÜ") for i in range(1, count + 1)}
 
 
+def _echo_translator(lines):
+    return [f"Line {i}" for i in range(len(lines))]
+
+
 def _urls(snapshot):
     return [job["url"] for job in snapshot["jobs"]]
 
@@ -245,6 +249,7 @@ def test_off_host_redirect_on_search_keeps_the_old_snapshot(offline, monkeypatch
 
 def test_successful_run_replaces_the_snapshot(offline, frozen_clock, monkeypatch, tmp_path):
     _site(monkeypatch, _good_ads(3))
+    monkeypatch.setattr(refresh_snapshot, "_default_translator", lambda suffix="en": _echo_translator)
     code, path = _run_main(tmp_path)
     assert code == 0
     assert len(json.loads(path.read_text(encoding="utf-8"))["jobs"]) == 3
@@ -562,10 +567,11 @@ def test_strict_translations_flag_keeps_the_old_snapshot_when_coverage_is_incomp
     assert path.read_text(encoding="utf-8") == OLD_SNAPSHOT
     assert "translated ET->EN: 0/3, EN->ET: 0/0" in captured
     assert "--strict-translations" in captured
-    # Without the flag the same run succeeds and still logs the summary.
+    # Without the flag the same run succeeds and still logs the summary, but publishes nothing untranslated.
     _site(monkeypatch, _good_ads(3))
     assert refresh_snapshot.main(path) == 0
     assert "translated ET->EN: 0/3, EN->ET: 0/0" in capsys.readouterr().err
+    assert path.read_text(encoding="utf-8") == OLD_SNAPSHOT
 
 
 def test_committed_snapshot_is_multi_sector_and_fully_translated():
@@ -584,3 +590,72 @@ def test_committed_snapshot_is_multi_sector_and_fully_translated():
                 assert refresh_snapshot.is_valid_translation(
                     job["title"], job["bullet_points"], job.get(f"title_{suffix}"), job.get(f"bullet_points_{suffix}")
                 )
+
+
+# --- untranslated ads never reach the published snapshot, and do not fail the scheduled run ------------------------
+
+
+@pytest.fixture
+def no_keys(monkeypatch):
+    monkeypatch.delenv("DEEPL_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+
+@pytest.mark.parametrize("failure", ["rejected", "raises"])
+def test_an_ad_that_fails_translation_is_left_out(offline, frozen_clock, no_keys, monkeypatch, tmp_path, capsys, failure):
+    ads = _good_ads(3)
+    ads["arendaja-katki-1000009"] = _page("Katki OÜ", "Katkine arendaja")
+    _site(monkeypatch, ads)
+
+    def translator(lines):
+        if lines[0] != "Katkine arendaja":
+            return _echo_translator(lines)
+        if failure == "raises":
+            raise urllib.error.URLError("429 rate limited")
+        return ["Developer https://evil.example.com", *_echo_translator(lines[1:])]
+
+    monkeypatch.setattr(refresh_snapshot, "_default_translator", lambda suffix="en": translator)
+    code, path = _run_main(tmp_path)
+    assert code == 0
+    jobs = json.loads(path.read_text(encoding="utf-8"))["jobs"]
+    assert {job["company"] for job in jobs} == {"Firma1 OÜ", "Firma2 OÜ", "Firma3 OÜ"}
+    assert refresh_snapshot.translation_coverage(jobs)["en"] == (3, 3)
+    assert "::warning::leaving out 1 ads" in capsys.readouterr().out
+
+
+def test_without_a_key_new_ads_are_left_out_and_cached_translations_are_published(offline, frozen_clock, no_keys, monkeypatch, tmp_path, capsys):
+    _site(monkeypatch, _good_ads(4))
+    seed = refresh_snapshot.build_snapshot(NOW)
+    seed["jobs"] = refresh_snapshot.attach_english_translations(seed["jobs"][:3], translator=_echo_translator)  # the 4th ad is new
+    path = tmp_path / "jobs_snapshot.json"
+    refresh_snapshot.write_snapshot(seed, path)
+
+    assert refresh_snapshot.main(path) == 0
+    jobs = json.loads(path.read_text(encoding="utf-8"))["jobs"]
+    assert {job["company"] for job in jobs} == {"Firma1 OÜ", "Firma2 OÜ", "Firma3 OÜ"}
+    assert all(job["title_en"] for job in jobs)
+    assert "no DEEPL_API_KEY or GEMINI_API_KEY is set" in capsys.readouterr().out
+
+
+def test_without_a_key_or_cache_the_old_snapshot_is_kept_and_the_run_succeeds(offline, frozen_clock, no_keys, monkeypatch, tmp_path, capsys):
+    _site(monkeypatch, _good_ads(3))
+    code, path = _run_main(tmp_path)
+    assert code == 0
+    assert path.read_text(encoding="utf-8") == OLD_SNAPSHOT
+    assert list(tmp_path.iterdir()) == [path]
+    assert "left unchanged: only 0 fully translated ads" in capsys.readouterr().out
+
+
+def test_dropping_untranslated_ads_must_not_empty_a_sector_or_a_direction():
+    def done(entry, suffix, sector):
+        return {**entry, "sector": sector, f"title_{suffix}": "x"}
+
+    et = [done(ET_ENTRY, "en", "it") for _ in range(3)]
+    english = done(EN_ENTRY, "et", "it")
+    untranslated = {**ET_ENTRY, "sector": "hospitality"}
+    for collected, reason in [([*et, untranslated], "sector(s): hospitality"), ([*et, {**EN_ENTRY, "sector": "it"}], "'et' translation")]:
+        publishable = refresh_snapshot.fully_translated(collected)
+        assert publishable == collected[:-1]
+        assert reason in refresh_snapshot.publish_blocker(collected, publishable)
+    complete = [*et, english]
+    assert refresh_snapshot.publish_blocker(complete, refresh_snapshot.fully_translated(complete)) is None

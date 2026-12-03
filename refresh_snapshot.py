@@ -5,6 +5,10 @@ one-request-per-second limit and the response size cap apply here too.
 
 Fail-safe: on a network error, or when fewer than MIN_JOBS ads are usable, the script exits non-zero and
 leaves the existing snapshot file untouched.
+
+Ads that still lack a needed translation (no API key, API failure or rejected output) are never published. If
+leaving them out would empty a sector or a translation direction, the old snapshot is kept and the script exits 0
+with a warning, so a scheduled run does not fail over optional translation.
 """
 
 from __future__ import annotations
@@ -324,6 +328,29 @@ def coverage_summary(jobs: list[dict]) -> str:
     return f"translated ET->EN: {cov['en'][0]}/{cov['en'][1]}, EN->ET: {cov['et'][0]}/{cov['et'][1]}"
 
 
+def fully_translated(jobs: list[dict]) -> list[dict]:
+    """Only the ads that have every translation they need."""
+    return [
+        job
+        for job in jobs
+        if all(job.get(f"title_{s}") or not d["needed"](job["title"], job["bullet_points"]) for s, d in DIRECTIONS.items())
+    ]
+
+
+def publish_blocker(collected: list[dict], publishable: list[dict]) -> str | None:
+    """Why the snapshot without its untranslated ads must not replace the old one, or None when it may."""
+    if len(publishable) < MIN_JOBS:
+        return f"only {len(publishable)} fully translated ads, need at least {MIN_JOBS}"
+    lost = {job.get("sector") for job in collected} - {job.get("sector") for job in publishable}
+    if lost:
+        return f"no fully translated ads left in sector(s): {', '.join(sorted(map(str, lost)))}"
+    before, after = translation_coverage(collected), translation_coverage(publishable)
+    for suffix in DIRECTIONS:
+        if before[suffix][1] and not after[suffix][1]:
+            return f"no translated ads left that needed the '{suffix}' translation"
+    return None
+
+
 def relevance(slug: str) -> int:
     """How strongly the slug (title + company) looks like an AI, automation, developer or IT role. 0 means not at all."""
     tokens = set(slug.split("-")[:-1])  # the last token is the ad id
@@ -474,6 +501,17 @@ def main(path: pathlib.Path = SNAPSHOT_PATH, strict_translations: bool = False) 
     if strict_translations and any(done < total for done, total in cov.values()):
         print(f"refresh failed, {path.name} left unchanged: --strict-translations and coverage is incomplete", file=sys.stderr)
         return 1
+    collected = snapshot["jobs"]
+    publishable = fully_translated(collected)
+    if len(publishable) < len(collected):
+        hint = "" if _default_translator() else " (no DEEPL_API_KEY or GEMINI_API_KEY is set)"
+        # "::warning::" turns the line into a GitHub Actions annotation.
+        print(f"::warning::leaving out {len(collected) - len(publishable)} ads without a valid translation{hint}")
+        blocker = publish_blocker(collected, publishable)
+        if blocker:
+            print(f"::warning::{path.name} left unchanged: {blocker}")
+            return 0
+        snapshot["jobs"] = publishable
     write_snapshot(snapshot, path)
     print(f"wrote {len(snapshot['jobs'])} ads to {path}")
     return 0
