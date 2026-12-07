@@ -28,7 +28,7 @@ from mcp.types import ToolAnnotations
 try:
     __version__ = importlib.metadata.version("job-radar-mcp")
 except importlib.metadata.PackageNotFoundError:
-    __version__ = "0.5.0"
+    __version__ = "0.5.1"
 
 HOST = "www.cvkeskus.ee"
 BASE = f"https://{HOST}"
@@ -352,6 +352,14 @@ _ALIAS_GROUPS = (
     (("finance", "finants"), ("finance", "finants")),
     (("administration", "administreerimine", "assistent"), ("administrat", "administreerim", "assistent")),
     (("marketing", "turundus"), ("marketing", "turundus")),
+    # IT security. Never a bare "turv" or "turva" stem: it would match "turvas" (peat).
+    (
+        ("security", "turve", "turvalisus"),
+        (
+            "security", "cybersecurity", "turve", "turbe", "turvalisus", "küberturve", "küberturbe",
+            "küberturvalisus", "infoturve", "infoturbe", "infoturvalisus",
+        ),
+    ),
 )
 _STEM_ALIASES = {keyword: stems for keywords, stems in _ALIAS_GROUPS for keyword in keywords}
 

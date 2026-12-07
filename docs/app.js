@@ -5,7 +5,7 @@
   const BASE = `https://${HOST}`;
   const LISTING_URL = /^https:\/\/www\.cvkeskus\.ee\/[a-z0-9-]+-[0-9]{7}$/;
   const WORD = "\\p{L}\\p{N}_";
-  const TEST_COUNT = 262;
+  const TEST_COUNT = 280;
   const LOW_TEXT_BULLETS = 3;
   const CARD_MAX_TAGS = 4;
   const BULLET_PREVIEW_COUNT = 6;
@@ -26,11 +26,12 @@
     "personal", "haridus", "tervishoid", "oigus", "turva", "kultuur", "pollumajandus",
   ];
 
-  // Estonian skill lists; the non-IT presets have English equivalents that hit the same bilingual alias groups.
+  // Estonian skill lists; presets with plain-language words have English equivalents that hit the same bilingual
+  // alias groups. International technology names are identical in both.
   const PRESETS = {
-    ai: ["AI", "agent", "MCP", "API", "workflow", "Automation", "Python", "LLM"],
+    ai: ["AI", "agent", "MCP", "API", "töövoog", "automatiseerimine", "Python", "LLM"],
     backend: ["Python", "Java", "SQL", "API", "Kafka", "AWS", "Docker", "CI/CD"],
-    devops: ["Kubernetes", "Docker", "AWS", "Linux", "CI/CD", "Terraform", "security"],
+    devops: ["Kubernetes", "Docker", "AWS", "Linux", "CI/CD", "Terraform", "turve"],
     fullstack: ["TypeScript", "React", "Node.js", "SQL", "API", "Git", "C#"],
     hospitality: ["baarmen", "kokteil", "teenindaja", "kassa", "vahetus"],
     kitchen: ["kokk", "köök", "menüü", "toitlustus", "hügieen"],
@@ -39,6 +40,8 @@
     office: ["raamatupidamine", "finants", "Excel", "administreerimine", "turundus"],
   };
   const PRESETS_EN = {
+    ai: ["AI", "agent", "MCP", "API", "workflow", "Automation", "Python", "LLM"],
+    devops: ["Kubernetes", "Docker", "AWS", "Linux", "CI/CD", "Terraform", "security"],
     hospitality: ["bartender", "cocktail", "waiter", "cashier", "shift"],
     kitchen: ["chef", "kitchen", "menu", "catering", "hygiene"],
     sales: ["sales", "customer service", "CRM", "B2B", "consulting"],
@@ -175,6 +178,14 @@
     [["finance", "finants"], ["finance", "finants"]],
     [["administration", "administreerimine", "assistent"], ["administrat", "administreerim", "assistent"]],
     [["marketing", "turundus"], ["marketing", "turundus"]],
+    // IT security. Never a bare "turv" or "turva" stem: it would match "turvas" (peat).
+    [
+      ["security", "turve", "turvalisus"],
+      [
+        "security", "cybersecurity", "turve", "turbe", "turvalisus", "küberturve", "küberturbe",
+        "küberturvalisus", "infoturve", "infoturbe", "infoturvalisus",
+      ],
+    ],
   ];
   const STEM_ALIASES = new Map(
     ALIAS_GROUPS.flatMap(([keywords, stems]) => keywords.map((k) => [k, stems]))
@@ -335,38 +346,6 @@
       .join("");
   }
 
-  // Export pure helpers when loaded under Node for automated Python <-> JS parity tests.
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = {
-      BASE,
-      HOST,
-      LISTING_URL,
-      TEST_COUNT,
-      PRESETS,
-      PRESETS_EN,
-      PRESET_SECTOR,
-      SECTORS,
-      CATEGORIES,
-      ALIAS_GROUPS,
-      presetKeywords,
-      presetsInSector,
-      betterPreset,
-      hitsInText,
-      normalizeKeywords,
-      splitSkillsInput,
-      buildKeywordRegex,
-      containsKeyword,
-      roundHalfEven,
-      scoreText,
-      scoreJob,
-      displayJob,
-      isAllowlistedUrl,
-      formatDisplayTitle,
-    };
-  }
-
-  if (typeof document === "undefined") return;
-
   const I18N = {
     et: {
       docTitle: "Job Radar — Eesti tööpakkumiste nutikas sobivusradar",
@@ -393,7 +372,7 @@
       tabGuard: "Turvakaitse",
       tabArch: "AI-agendile (MCP)",
       tryProfile: "Vali roll:",
-      presetAi: "AI & agentid",
+      presetAi: "AI & agendid",
       presetBackend: "Backend & pilv",
       presetDevops: "DevOps & turve",
       presetFullstack: "Full-stack & veeb",
@@ -474,7 +453,7 @@
         "Sinu roll:\n" +
         "- Ehitad Pythonis ja TypeScriptis tootmisvalmis AI-agente ja read-only MCP servereid.\n" +
         "- Lood API integratsioonid ERP, SQL andmebaaside ja pilveteenuste vahele.\n" +
-        "- Automatiseerid korduvad äriprotsessid (workflow + inimese kinnitusväravad) ning hoiad CI/CD testid rohelisena.\n\n" +
+        "- Automatiseerid korduvad äriprotsessid (töövood + inimese kinnitusväravad) ning hoiad CI/CD testid rohelisena.\n\n" +
         "Kasuks tuleb: kogemus .NET (mitte ainult ASP.NET), C# (mitte C++) ja Dockeri keskkondadega.",
       guardTitle: "Domeenilukk ja SSRF-kaitse",
       guardDesc: "Iga AI-agendi saadetud URL kontrollitakse rangelt enne võrgupäringut: lubatud on ainult https://www.cvkeskus.ee, ilma portide, userinfo, reavahetuste ja kaustatee läbimiseta.",
@@ -507,10 +486,10 @@
       a2Desc: "urlsplit() kontrollib protokolli, täpset hosti, porte, userinfo'd ja kaustateed. Suunamised võõrale domeenile peatatakse enne ühenduse avamist.",
       a3Step: "03 · Reeglipõhine",
       a3Title: "Täpne koodipõhine skoor",
-      a3Desc: "Java ei kattu JavaScriptiga, C ei kattu C#-ga, .NET ei kattu ASP.NET-ga ning täissõnad (nt Automation) püüavad kapoti all nii eesti kui inglise käänded nii Pythonis kui JS-is.",
+      a3Desc: "Java ei kattu JavaScriptiga, C ei kattu C#-ga, .NET ei kattu ASP.NET-ga ning täissõnad (nt automatiseerimine) püüavad kapoti all nii eesti kui inglise käänded nii Pythonis kui JS-is.",
       a4Step: "04 · Automaatika",
       a4Title: "Testid ja igapäevane uuendus",
-      a4Desc: "Lõimekindel 1 req/s piirang, 15m vahemälu, 2 MB limiit, offline pytest + JS/Python pariteeditestid ja igapäevane fail-safe GitHub Actions uuendus.",
+      a4Desc: "Lõimekindel 1 req/s piirang, 15m vahemälu, 2 MB limiit, offline pytest + JS/Python pariteeditestid ja igapäevane tõrkekindel GitHub Actions uuendus.",
       installCodeTitle: "Käivita Claude Code'is (või lokaalselt)",
       installDesktopTitle: "Claude Desktop / Cursor MCP seadistus",
       footerLeft: "Autor: Hendri Mikita · MIT litsents · Andmed: igapäevane cvkeskus.ee hetktõmmis · Ei ole seotud cvkeskus.ee-ga",
@@ -663,6 +642,39 @@
       footerLeft: "Built by Hendri Mikita · MIT License · Data: daily cvkeskus.ee snapshot · Not affiliated with cvkeskus.ee",
     },
   };
+
+  // Export pure helpers when loaded under Node for automated Python <-> JS parity tests.
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+      BASE,
+      HOST,
+      LISTING_URL,
+      TEST_COUNT,
+      I18N,
+      PRESETS,
+      PRESETS_EN,
+      PRESET_SECTOR,
+      SECTORS,
+      CATEGORIES,
+      ALIAS_GROUPS,
+      presetKeywords,
+      presetsInSector,
+      betterPreset,
+      hitsInText,
+      normalizeKeywords,
+      splitSkillsInput,
+      buildKeywordRegex,
+      containsKeyword,
+      roundHalfEven,
+      scoreText,
+      scoreJob,
+      displayJob,
+      isAllowlistedUrl,
+      formatDisplayTitle,
+    };
+  }
+
+  if (typeof document === "undefined") return;
 
   // Minimal fallback used ONLY when opened directly from disk (file://) where browsers block fetch().
   const FILE_FALLBACK = {

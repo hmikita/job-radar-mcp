@@ -616,6 +616,6 @@ def test_bar_keyword_is_still_a_plain_three_letter_word():
     assert job_radar._contains("raise the bar", "bar")  # category scoping, not aliasing, separates IT from hospitality
 
 
-def test_version_is_0_5_0():
-    assert job_radar.__version__ == "0.5.0"
-    assert 'version = "0.5.0"' in (pathlib.Path(job_radar.__file__).parent / "pyproject.toml").read_text(encoding="utf-8")
+def test_version_is_0_5_1():
+    assert job_radar.__version__ == "0.5.1"
+    assert 'version = "0.5.1"' in (pathlib.Path(job_radar.__file__).parent / "pyproject.toml").read_text(encoding="utf-8")
