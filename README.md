@@ -25,7 +25,7 @@ rank_jobs(category="it", profile_keywords=["AI", "workflow", "architect", "integ
 
 ### Deterministic matching & heuristics
 - **Exact technical tokens vs stems:** case-insensitive against title and bullets. Tokens with punctuation (`C#`, `.NET`, `Node.js`, `CI/CD`), short keywords (`<= 2` chars exact like `AI`, `C`; `3`-char keywords allow English plural `s` so `API` matches `APIs`), and collision-prone tech names (`Java`, `React`, `Scala`, `REST`, `Redis`, `Rust`, `Swift`) require word boundaries or Estonian case endings (`Java` never matches `JavaScript`, `C` never matches `C#`/`C++`/`CS`, `.NET` never matches `ASP.NET`). Longer words match as prefixes so Estonian inflections still hit (`automat` -> `automatiseerimine`).
-- **Bilingual ET↔EN groups (fixed list, no LLM):** `AI` / `tehisaru` / `tehisintellekt`, `architect` / `arhitekt`, `automation` / `automatiseerimine`, `workflow` / `töövoog`, `developer` / `arendaja`, `integration` / `liidestus`, `database` / `andmebaas`. Any listed keyword matches the whole group, in Python and in the web demo. Stems match at the start of a word, so `arhitekt` does not match inside the compound `tarkvaraarhitekt`.
+- **Bilingual ET↔EN groups (fixed list, no LLM):** `AI` / `tehisaru` / `tehisintellekt`, `architect` / `arhitekt`, `automation` / `automatiseerimine`, `workflow` / `töövoog`, `developer` / `arendaja`, `integration` / `liidestus`, `database` / `andmebaas`, `security` / `turve` / `turvalisus` (also `küberturve`, `infoturve`), plus the hospitality, sales, logistics and office words used by the demo presets. Any listed keyword matches the whole group, in Python and in the web demo. Stems match at the start of a word, so `arhitekt` does not match inside the compound `tarkvaraarhitekt`.
 - **Sparse ads:** `low_text` is true when fewer than 3 lines were parsed (often an image or PDF ad), so a low score there says little.
 - **Remote detection:** `remote_possible` checks visible listing text (after stripping `<script>`, `<style>`, `<nav>`, `<footer>`, and the "other ads" block) for `kaugtöö`, `kodukontor`, or `remote`. It is a text heuristic — verify edge cases like *"kaugtöö ei ole võimalik"* in the original ad.
 
@@ -73,10 +73,20 @@ Example prompt: *"Use job-radar to rank Estonian IT jobs (or `toitlustus` barten
 
 ## Daily Demo Snapshot & Development
 
-`refresh_snapshot.py` refreshes `docs/jobs_snapshot.json` daily via `.github/workflows/refresh-demo.yml` using `job_radar.py`'s own allowlist and 1 req/s rate limiter. It keeps up to 30 AI, automation, developer and IT ads (at most 3 per company, 60 ad requests) from the first 6 IT listing pages, leaving out sparse ads. It strips recruiter emails/phones (including obfuscated `(at)` and spaced/hyphenated local numbers), writes atomically, and leaves the previous snapshot intact if fewer than 3 valid ads are fetched. Existing English translations for unchanged Estonian ads are cached automatically; if `DEEPL_API_KEY` or `GEMINI_API_KEY` is configured as a repository secret, newly fetched ads are also translated (ET→EN and EN→ET). Ads still missing a needed translation are left out of the snapshot; if that would empty a sector or a translation direction, the previous snapshot is kept and the run succeeds with a warning.
+`refresh_snapshot.py` refreshes `docs/jobs_snapshot.json` daily via `.github/workflows/refresh-demo.yml` using `job_radar.py`'s own allowlist and 1 req/s rate limiter. It collects five sectors (`SECTORS` in `refresh_snapshot.py`), at most 110 ads:
+
+| Sector | cvkeskus.ee categories | Max ads |
+|---|---|---|
+| `it` | `it` (AI, automation, developer and IT roles only) | 30 |
+| `hospitality` | `toitlustus`, `turism` | 25 |
+| `service_sales` | `klienditeenindus`, `muuk` | 20 |
+| `logistics_industry` | `logistika`, `tootmine`, `ehitus` | 20 |
+| `office_finance` | `assisteerimine`, `finants`, `turundus` | 15 |
+
+IT reads the first 6 listing pages (up to 60 ad requests); every other category reads 3 pages, with categories interleaved and 10 spare ad requests per sector. Each sector keeps at most 3 ads per company and leaves out sparse ads and Cyrillic (Russian) ads, which the ET/EN demo cannot translate. It strips recruiter emails/phones (including obfuscated `(at)` and spaced/hyphenated local numbers), writes atomically, and leaves the previous snapshot intact if fewer than 3 valid ads are fetched. Existing English translations for unchanged Estonian ads are cached automatically; if `DEEPL_API_KEY` or `GEMINI_API_KEY` is configured as a repository secret, newly fetched ads are also translated (ET→EN and EN→ET). Ads still missing a needed translation are left out of the snapshot; if that would empty a sector or a translation direction, the previous snapshot is kept and the run succeeds with a warning.
 
 ```bash
-.venv/bin/pytest -q                  # 262 offline tests: Python, JS/Python parity, CSP
+.venv/bin/pytest -q                  # 280 offline tests: Python, JS/Python parity, CSP
 .venv/bin/python smoke_client.py     # live stdio MCP round-trip against cvkeskus.ee
 .venv/bin/python refresh_snapshot.py # refresh docs/jobs_snapshot.json locally
 ```

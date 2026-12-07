@@ -231,7 +231,7 @@ def test_js_and_python_scoring_and_allowlist_parity():
     assert js["halfEven"] == [round(12.5), round(13.5), round(50.5), round(62.5)]
     assert js["sandboxWhitespace"]["score"] == 100
     assert js["sandboxWhitespace"]["hits"] == ["machine learning", "deep learning"]
-    assert "LLM" in js["presetAi"] and "Automation" in js["presetAi"] and "automat" not in js["presetAi"]
+    assert "LLM" in js["presetAi"] and "automatiseerimine" in js["presetAi"] and "automat" not in js["presetAi"]
     assert js["highlights"] == [
         ["Tehisaru", "AI"],
         ["AI"],
@@ -276,7 +276,8 @@ def test_js_and_python_scoring_and_allowlist_parity():
     assert by_key["kitchen"][0] == ["kokk", "köök", "menüü", "toitlustus", "hügieen"]
     assert by_key["sales"][0] == ["müük", "klienditeenindus", "CRM", "B2B", "nõustamine"]
     assert by_key["logistics"][0] == ["logistika", "ladu", "tõstuk", "autojuht", "komplekteerimine"]
-    assert by_key["ai"][0] == by_key["ai"][1]  # IT presets are language-neutral
+    for neutral in ("backend", "fullstack"):  # only technology names, so identical in both languages
+        assert by_key[neutral][0] == by_key[neutral][1]
     assert js["inHospitality"] == ["hospitality", "kitchen"]
     assert js["inAll"] == js["presets"]["keys"]
 
@@ -360,3 +361,112 @@ def test_every_sector_has_a_preset_and_office_aliases_are_mirrored():
         assert keywords in py and py[keywords] == jsg[keywords]
     assert job_radar._contains("tegeleb raamatupidamisega", "accounting")
     assert job_radar._contains("senior accountant, accounting team", "raamatupidamine")
+
+
+@pytest.mark.skipif(not NODE, reason="node not installed")
+@pytest.mark.parametrize(
+    ("stored", "expected"),
+    [(None, "dark"), ("light", "light"), ("dark", "dark"), ("purple", "dark")],
+)
+def test_theme_defaults_to_dark_and_keeps_the_stored_choice(stored, expected):
+    out = _run_node(
+        f"""
+        const store = {{ 'job-radar:theme': {json.dumps(stored)} }};
+        global.localStorage = {{ getItem: (k) => store[k] ?? null }};
+        global.document = {{ documentElement: {{ dataset: {{}} }} }};
+        require('./docs/theme.js');
+        console.log(JSON.stringify(document.documentElement.dataset));
+        """
+    )
+    assert out == {"theme": expected}
+
+
+def test_page_starts_dark_and_estonian_with_correct_spelling():
+    html = (DOCS / "index.html").read_text(encoding="utf-8")
+    js = (DOCS / "app.js").read_text(encoding="utf-8")
+    assert '<html lang="et" data-theme="dark">' in html
+    assert '[params.get("lang"), readStored("lang")].find(isLang) || "et"' in js
+    assert "AI &amp; agendid" in html and "AI & agendid" in js
+    misspelled = re.compile(r"agentid\b", flags=re.I)  # "agentide" (genitive plural) is correct Estonian
+    assert not misspelled.search(html) and not misspelled.search(js)
+
+
+@pytest.mark.skipif(not NODE, reason="node not installed")
+def test_every_interface_string_exists_in_both_languages():
+    i18n = _run_node(
+        """
+        const { I18N } = require('./docs/app.js');
+        const kinds = (table) => Object.fromEntries(Object.entries(table).map(([k, v]) => [k, typeof v]));
+        console.log(JSON.stringify({ et: kinds(I18N.et), en: kinds(I18N.en), etText: I18N.et }));
+        """
+    )
+    assert i18n["et"] == i18n["en"]  # same keys, and a formatter in one language is a formatter in the other
+    html = (DOCS / "index.html").read_text(encoding="utf-8")
+    used = set(re.findall(r'data-i18n(?:-aria)?="([^"]+)"', html))
+    assert used and used <= set(i18n["et"])
+    # The static Estonian markup is what a visitor sees before app.js runs: it must equal the "et" table.
+    for key, text in re.findall(r'data-i18n="([^"]+)"[^>]*>([^<]*)<', html):
+        assert text.replace("&amp;", "&") == i18n["etText"][key], key
+
+
+@pytest.mark.skipif(not NODE, reason="node not installed")
+@pytest.mark.parametrize(
+    ("preset", "translated"),
+    [("ai", {"töövoog": "workflow", "automatiseerimine": "Automation"}), ("devops", {"turve": "security"})],
+)
+def test_it_presets_are_bilingual_and_score_identically(preset, translated):
+    ads = [
+        ("Platform Engineer", "Automated workflows and security reviews for AI agents."),
+        ("DevOps-insener", "Automatiseerid töövoogusid ja vastutad küberturbe eest."),
+        ("Süsteemiadministraator", "Infoturve, turvalisus ja Linux; töövood on dokumenteeritud."),
+        ("Turbatootja", "Turvas ja turbatootmine."),
+    ]
+    ads = [
+        {"url": "https://www.cvkeskus.ee/x-1066842", "company": "X OÜ", "title": title, "bullet_points": [bullet]}
+        for title, bullet in ads
+    ]
+    js = _run_node(
+        f"""
+        const core = require('./docs/app.js');
+        const out = {{}};
+        for (const lang of ['et', 'en']) {{
+          const keywords = core.presetKeywords({json.dumps(preset)}, lang);
+          out[lang] = {{ keywords, matches: {json.dumps(ads)}.map((ad) => core.scoreJob(ad, keywords)) }};
+        }}
+        console.log(JSON.stringify(out));
+        """
+    )
+    et, en = js["et"]["keywords"], js["en"]["keywords"]
+    assert [translated.get(word, word) for word in et] == en and et != en
+    for lang in ("et", "en"):
+        assert js[lang]["matches"] == [job_radar._score(ad, js[lang]["keywords"]) for ad in ads]
+    scores = [match["score"] for match in js["et"]["matches"]]
+    assert scores == [match["score"] for match in js["en"]["matches"]]
+    assert all(score > 0 for score in scores[:3]) and scores[3] == 0
+
+
+SECURITY_HITS = [
+    "security", "cybersecurity", "turve", "turvet", "turbe", "turbearhitekt", "turvalisus", "turvalisuse",
+    "küberturve", "küberturbe", "küberturvalisus", "infoturve", "infoturbe",
+]
+SECURITY_MISSES = ["turvas", "turba", "turbatootmine", "turvamees", "turvatöötaja", "turbiin", "turg"]
+
+
+@pytest.mark.skipif(not NODE, reason="node not installed")
+def test_security_alias_group_matches_security_words_but_not_peat():
+    cases = [(text, k) for text in SECURITY_HITS + SECURITY_MISSES for k in ("security", "turve", "turvalisus")]
+    js = _run_node(
+        f"""
+        const core = require('./docs/app.js');
+        console.log(JSON.stringify({json.dumps(cases)}.map(([h, k]) => core.containsKeyword(h, k))));
+        """
+    )
+    expected = [text in SECURITY_HITS for text, _ in cases]
+    assert [job_radar._contains(text, keyword) for text, keyword in cases] == expected
+    assert js == expected
+
+
+def test_readme_test_count_matches_the_demo():
+    js = (DOCS / "app.js").read_text(encoding="utf-8")
+    count = re.search(r"const TEST_COUNT = (\d+);", js).group(1)
+    assert f"# {count} offline tests" in (ROOT / "README.md").read_text(encoding="utf-8")

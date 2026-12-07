@@ -659,3 +659,42 @@ def test_dropping_untranslated_ads_must_not_empty_a_sector_or_a_direction():
         assert reason in refresh_snapshot.publish_blocker(collected, publishable)
     complete = [*et, english]
     assert refresh_snapshot.publish_blocker(complete, refresh_snapshot.fully_translated(complete)) is None
+
+
+# --- Cyrillic ads cannot be shown in the ET/EN demo ----------------------------------------------------------------
+
+RU_TITLE = "Водитель для международных перевозок"
+RU_BULLETS = ["Готовность работать в экипаже", "Опыт работы водителем от 1 года", "Действующий код 95"]
+
+
+@pytest.mark.parametrize(
+    ("title", "bullets", "expected"),
+    [
+        (RU_TITLE, RU_BULLETS, True),
+        (RU_TITLE, [*RU_BULLETS, "Töö ja palk"], True),  # a few Estonian words do not make it an Estonian ad
+        ("Driver", ["Drive trucks across Europe.", "Требуется водитель."], True),
+        ("Baarmen", [*BAR_BULLETS, "Kasuks tuleb: добрый день"], False),
+        ("Baarmen", BAR_BULLETS, False),
+        ("Senior ML Engineer", ["Design and build scalable ML services."], False),
+    ],
+)
+def test_foreign_cyrillic_detection(title, bullets, expected):
+    assert refresh_snapshot.is_foreign_cyrillic(title, bullets) is expected
+
+
+def test_russian_ads_are_not_collected(offline, monkeypatch):
+    other = {
+        "logistika": {
+            "voditel-express-1000900": _page("Express OÜ", RU_TITLE, bullets=RU_BULLETS),
+            "autojuht-vedu-1000901": _page("Vedu OÜ", "Autojuht", bullets=BAR_BULLETS),
+        }
+    }
+    _site(monkeypatch, _good_ads(3), other=other)
+    jobs = refresh_snapshot.build_snapshot(NOW)["jobs"]
+    assert [job["company"] for job in jobs if job["sector"] == "logistics_industry"] == ["Vedu OÜ"]
+
+
+def test_fully_translated_drops_russian_ads():
+    russian = {"title": RU_TITLE, "bullet_points": RU_BULLETS}
+    english = {**EN_ENTRY, "title_et": "Vanem ML-insener"}
+    assert refresh_snapshot.fully_translated([russian, english]) == [english]

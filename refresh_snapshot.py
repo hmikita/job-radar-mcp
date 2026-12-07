@@ -84,6 +84,7 @@ _ET_STOPWORDS = re.compile(
     flags=re.I,
 )
 _CYRILLIC = re.compile(r"[\u0400-\u04ff]")
+MAX_CYRILLIC_SHARE = 0.2  # an Estonian ad may quote a little Russian; more than this stays unreadable in the demo
 _URL_PATTERN = re.compile(r"(?:https?://|www\.)\S+", flags=re.I)
 TRANSLATION_MAX_BYTES = 512_000
 
@@ -142,6 +143,17 @@ def needs_estonian_translation(title: str, bullets: list[str]) -> bool:
     if needs_english_translation(title, bullets):
         return False
     return not _CYRILLIC.search(f"{title} " + " ".join(bullets))
+
+
+def is_foreign_cyrillic(title: str, bullets: list[str]) -> bool:
+    """Return True for a Cyrillic ad the ET/EN demo cannot show: neither translation direction would cover it."""
+    sample = f"{title} " + " ".join(bullets)
+    cyrillic = len(_CYRILLIC.findall(sample))
+    if not cyrillic:
+        return False
+    if not needs_english_translation(title, bullets):
+        return True
+    return cyrillic > MAX_CYRILLIC_SHARE * sum(c.isalpha() for c in sample)
 
 
 # Translation directions: field suffix of the translated fields, source and target languages.
@@ -329,11 +341,12 @@ def coverage_summary(jobs: list[dict]) -> str:
 
 
 def fully_translated(jobs: list[dict]) -> list[dict]:
-    """Only the ads that have every translation they need."""
+    """Only the ET/EN ads that have every translation they need."""
     return [
         job
         for job in jobs
-        if all(job.get(f"title_{s}") or not d["needed"](job["title"], job["bullet_points"]) for s, d in DIRECTIONS.items())
+        if not is_foreign_cyrillic(job["title"], job["bullet_points"])
+        and all(job.get(f"title_{s}") or not d["needed"](job["title"], job["bullet_points"]) for s, d in DIRECTIONS.items())
     ]
 
 
@@ -438,6 +451,8 @@ def _collect_sector(
         if not (job["title"] and job["company"] and is_active(job["valid_through"], today)):
             continue
         entry = snapshot_entry(ad["slug"], job)
+        if is_foreign_cyrillic(entry["title"], entry["bullet_points"]):
+            continue
         company = job["company"].casefold()
         if len(entry["bullet_points"]) < MIN_BULLETS or per_company.get(company, 0) >= MAX_PER_COMPANY:
             continue
