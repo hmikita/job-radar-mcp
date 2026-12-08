@@ -5,7 +5,7 @@
   const BASE = `https://${HOST}`;
   const LISTING_URL = /^https:\/\/www\.cvkeskus\.ee\/[a-z0-9-]+-[0-9]{7}$/;
   const WORD = "\\p{L}\\p{N}_";
-  const TEST_COUNT = 280;
+  const TEST_COUNT = 282;
   const LOW_TEXT_BULLETS = 3;
   const CARD_MAX_TAGS = 4;
   const BULLET_PREVIEW_COUNT = 6;

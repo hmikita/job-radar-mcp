@@ -86,7 +86,7 @@ Example prompt: *"Use job-radar to rank Estonian IT jobs (or `toitlustus` barten
 IT reads the first 6 listing pages (up to 60 ad requests); every other category reads 3 pages, with categories interleaved and 10 spare ad requests per sector. Each sector keeps at most 3 ads per company and leaves out sparse ads and Cyrillic (Russian) ads, which the ET/EN demo cannot translate. It strips recruiter emails/phones (including obfuscated `(at)` and spaced/hyphenated local numbers), writes atomically, and leaves the previous snapshot intact if fewer than 3 valid ads are fetched. Existing English translations for unchanged Estonian ads are cached automatically; if `DEEPL_API_KEY` or `GEMINI_API_KEY` is configured as a repository secret, newly fetched ads are also translated (ET→EN and EN→ET). Ads still missing a needed translation are left out of the snapshot; if that would empty a sector or a translation direction, the previous snapshot is kept and the run succeeds with a warning.
 
 ```bash
-.venv/bin/pytest -q                  # 280 offline tests: Python, JS/Python parity, CSP
+.venv/bin/pytest -q                  # 282 offline tests: Python, JS/Python parity, CSP
 .venv/bin/python smoke_client.py     # live stdio MCP round-trip against cvkeskus.ee
 .venv/bin/python refresh_snapshot.py # refresh docs/jobs_snapshot.json locally
 ```
