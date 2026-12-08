@@ -22,7 +22,9 @@ import pathlib
 import re
 import sys
 import tempfile
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from zoneinfo import ZoneInfo
 
@@ -92,6 +94,15 @@ _CYRILLIC = re.compile(r"[\u0400-\u04ff]")
 MAX_CYRILLIC_SHARE = 0.2  # an Estonian ad may quote a little Russian; more than this stays unreadable in the demo
 _URL_PATTERN = re.compile(r"(?:https?://|www\.)\S+", flags=re.I)
 TRANSLATION_MAX_BYTES = 512_000
+TRANSLATION_BATCH_ADS = 10  # ads per translation request, to stay inside free-tier rate limits and the job timeout
+DEEPL_MAX_TEXTS = 50  # DeepL's limit of texts per request
+# Tried in this order (after $GEMINI_MODEL, if set); a model answering 404 has been retired or renamed.
+GEMINI_MODELS = ("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest")
+GEMINI_RETRY_DELAYS = (2.0, 5.0)  # one retry per entry on HTTP 429, unless Retry-After says otherwise
+GEMINI_MAX_RETRY_DELAY = 15.0
+_SLEEP = time.sleep
+_gemini_working_model: str | None = None  # remembered for the rest of the run
+_gemini_rate_limited = False  # retries were used up, so do not wait again until a request succeeds
 
 
 class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -195,6 +206,12 @@ def load_translation_cache(path: pathlib.Path) -> dict[str, dict]:
 
 
 def _translate_deepl(lines: list[str], api_key: str, source_lang: str = "ET", target_lang: str = "EN-GB") -> list[str]:
+    if len(lines) > DEEPL_MAX_TEXTS:
+        return [
+            text
+            for start in range(0, len(lines), DEEPL_MAX_TEXTS)
+            for text in _translate_deepl(lines[start : start + DEEPL_MAX_TEXTS], api_key, source_lang, target_lang)
+        ]
     endpoint = "https://api-free.deepl.com/v2/translate" if api_key.endswith(":fx") else "https://api.deepl.com/v2/translate"
     body = json.dumps({"text": lines, "source_lang": source_lang, "target_lang": target_lang}).encode("utf-8")
     req = urllib.request.Request(
@@ -224,8 +241,78 @@ def _translate_deepl(lines: list[str], api_key: str, source_lang: str = "ET", ta
 _GEMINI_LANGUAGES = {"ET": "Estonian", "EN": "English", "EN-GB": "English"}
 
 
+def _gemini_models() -> list[str]:
+    """The models to try: the one that already worked, then $GEMINI_MODEL, then GEMINI_MODELS."""
+    preferred = (_gemini_working_model, os.environ.get("GEMINI_MODEL", "").strip())
+    return list(dict.fromkeys(m for m in (*preferred, *GEMINI_MODELS) if m))
+
+
+def _retry_delay(exc: urllib.error.HTTPError, attempt: int) -> float:
+    """Seconds to wait after a 429: Retry-After when it is a number of seconds, else the backoff step."""
+    try:
+        delay = float(exc.headers.get("Retry-After", ""))
+    except (AttributeError, TypeError, ValueError):
+        delay = -1.0
+    if not delay >= 0:  # missing, negative or NaN
+        delay = GEMINI_RETRY_DELAYS[attempt]
+    return min(delay, GEMINI_MAX_RETRY_DELAY)
+
+
+def _gemini_post(model: str, api_key: str, body: bytes) -> bytes:
+    """One generateContent call, retried on HTTP 429."""
+    global _gemini_rate_limited
+    endpoint = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{urllib.parse.quote(model, safe='')}:generateContent"
+    )
+    req = urllib.request.Request(
+        endpoint,
+        data=body,
+        headers={
+            "x-goog-api-key": api_key,
+            "Content-Type": "application/json",
+            "User-Agent": job_radar.USER_AGENT,
+        },
+        method="POST",
+    )
+    retries = 0 if _gemini_rate_limited else len(GEMINI_RETRY_DELAYS)
+    for attempt in range(retries + 1):
+        try:
+            with _TRANSLATION_OPENER.open(req, timeout=60) as resp:  # a batch of ads takes a while to generate
+                raw = resp.read(TRANSLATION_MAX_BYTES + 1)
+        except urllib.error.HTTPError as exc:
+            if exc.code != 429:
+                raise
+            if attempt == retries:
+                _gemini_rate_limited = True
+                raise
+            _SLEEP(_retry_delay(exc, attempt))
+        else:
+            _gemini_rate_limited = False
+            return raw
+    raise AssertionError("unreachable")
+
+
+def _gemini_generate(api_key: str, body: bytes) -> bytes:
+    """Call the first model that exists; any error other than 404 is raised at once."""
+    global _gemini_working_model
+    *fallbacks, last = _gemini_models()
+    for model in fallbacks:
+        try:
+            raw = _gemini_post(model, api_key, body)
+        except urllib.error.HTTPError as exc:
+            if exc.code != 404:
+                raise
+            print(f"Gemini model {model} not found, trying the next one", file=sys.stderr)
+        else:
+            _gemini_working_model = model
+            return raw
+    raw = _gemini_post(last, api_key, body)
+    _gemini_working_model = last
+    return raw
+
+
 def _translate_gemini(lines: list[str], api_key: str, source_lang: str = "ET", target_lang: str = "EN-GB") -> list[str]:
-    endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
     prompt = (
         f"Translate this JSON array of {_GEMINI_LANGUAGES[source_lang]} job ad lines into natural, concise "
         f"{_GEMINI_LANGUAGES[target_lang]}. "
@@ -239,18 +326,7 @@ def _translate_gemini(lines: list[str], api_key: str, source_lang: str = "ET", t
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
     }
-    req = urllib.request.Request(
-        endpoint,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "x-goog-api-key": api_key,
-            "Content-Type": "application/json",
-            "User-Agent": job_radar.USER_AGENT,
-        },
-        method="POST",
-    )
-    with _TRANSLATION_OPENER.open(req, timeout=25) as resp:
-        raw = resp.read(TRANSLATION_MAX_BYTES + 1)
+    raw = _gemini_generate(api_key, json.dumps(payload).encode("utf-8"))
     if len(raw) > TRANSLATION_MAX_BYTES:
         raise ValueError("translation response too large")
     data = json.loads(raw.decode("utf-8"))
@@ -274,16 +350,51 @@ def _default_translator(suffix: str = "en"):
     return None
 
 
+def _ad_lines(entry: dict) -> list[str]:
+    return [entry["title"], *entry["bullet_points"]]
+
+
+def _apply_translation(entry: dict, suffix: str, translated: list) -> None:
+    """Attach one ad's translated lines to it, if they pass validation."""
+    t_new = translated[0].strip() if isinstance(translated[0], str) else ""
+    b_new = [b.strip() if isinstance(b, str) else "" for b in translated[1:]]
+    if is_valid_translation(entry["title"], entry["bullet_points"], t_new, b_new):
+        entry[f"title_{suffix}"] = t_new
+        entry[f"bullet_points_{suffix}"] = b_new
+
+
+def _translate_batch(batch: list[dict], suffix: str, translate_fn) -> None:
+    """Translate several ads in one request; if that fails, translate each of them on its own."""
+    lines = [line for entry in batch for line in _ad_lines(entry)]
+    try:
+        translated = translate_fn(lines)
+        if not isinstance(translated, list) or len(translated) != len(lines):
+            raise ValueError("unexpected translation count")
+        start = 0
+        for entry in batch:
+            end = start + len(_ad_lines(entry))
+            _apply_translation(entry, suffix, translated[start:end])
+            start = end
+    except Exception as exc:  # fail-safe: never abort snapshot refresh due to optional translation
+        if len(batch) == 1:
+            print(f"translation skipped for {batch[0]['url']}: {exc}", file=sys.stderr)
+            return
+        print(f"batch of {len(batch)} ads failed, translating one by one: {exc}", file=sys.stderr)
+        for entry in batch:
+            _translate_batch([entry], suffix, translate_fn)
+
+
 def _attach_translations(jobs: list[dict], suffix: str, cache: dict[str, dict] | None, translate_fn) -> list[dict]:
     """Attach title_<suffix> + bullet_points_<suffix> to the ads that need them (validated cache first; fail-safe)."""
     cache = cache or {}
     needed = DIRECTIONS[suffix]["needed"]
     t_key, b_key = f"title_{suffix}", f"bullet_points_{suffix}"
     enriched: list[dict] = []
+    pending: list[dict] = []
     for job in jobs:
         entry = dict(job)
+        enriched.append(entry)
         if not needed(entry["title"], entry["bullet_points"]):
-            enriched.append(entry)
             continue
         cached = cache.get(entry["url"])
         if (
@@ -294,20 +405,11 @@ def _attach_translations(jobs: list[dict], suffix: str, cache: dict[str, dict] |
         ):
             entry[t_key] = cached[t_key].strip()
             entry[b_key] = [b.strip() for b in cached[b_key]]
-            enriched.append(entry)
             continue
-        if translate_fn is not None:
-            try:
-                translated = translate_fn([entry["title"], *entry["bullet_points"]])
-                if isinstance(translated, list) and len(translated) == len(entry["bullet_points"]) + 1:
-                    t_new = translated[0].strip() if isinstance(translated[0], str) else ""
-                    b_new = [b.strip() if isinstance(b, str) else "" for b in translated[1:]]
-                    if is_valid_translation(entry["title"], entry["bullet_points"], t_new, b_new):
-                        entry[t_key] = t_new
-                        entry[b_key] = b_new
-            except Exception as exc:  # fail-safe: never abort snapshot refresh due to optional translation
-                print(f"translation skipped for {entry['url']}: {exc}", file=sys.stderr)
-        enriched.append(entry)
+        pending.append(entry)
+    if translate_fn is not None:
+        for start in range(0, len(pending), TRANSLATION_BATCH_ADS):
+            _translate_batch(pending[start : start + TRANSLATION_BATCH_ADS], suffix, translate_fn)
     return enriched
 
 

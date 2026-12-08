@@ -1,6 +1,7 @@
 """Offline tests for refresh_snapshot.py: job_radar's real parser and guards run against canned HTTP responses."""
 
 import datetime as dt
+import io
 import json
 import urllib.error
 import urllib.request
@@ -550,6 +551,7 @@ def test_deepl_and_gemini_requests_name_source_and_target(monkeypatch):
         return Resp({"candidates": [{"content": {"parts": [{"text": json.dumps(["Tere"])}]}}]})
 
     monkeypatch.setattr(refresh_snapshot._TRANSLATION_OPENER, "open", fake_open)
+    monkeypatch.setattr(refresh_snapshot, "_gemini_working_model", None)  # restored after the test
     refresh_snapshot._translate_deepl(["Hello"], "k:fx", "EN", "ET")
     refresh_snapshot._translate_gemini(["Hello"], "k", "EN", "ET")
     assert (bodies[0][1]["source_lang"], bodies[0][1]["target_lang"]) == ("EN", "ET")
@@ -608,11 +610,13 @@ def test_an_ad_that_fails_translation_is_left_out(offline, frozen_clock, no_keys
     _site(monkeypatch, ads)
 
     def translator(lines):
-        if lines[0] != "Katkine arendaja":
+        if "Katkine arendaja" not in lines:
             return _echo_translator(lines)
         if failure == "raises":
             raise urllib.error.URLError("429 rate limited")
-        return ["Developer https://evil.example.com", *_echo_translator(lines[1:])]
+        out = _echo_translator(lines)
+        out[lines.index("Katkine arendaja")] = "Developer https://evil.example.com"
+        return out
 
     monkeypatch.setattr(refresh_snapshot, "_default_translator", lambda suffix="en": translator)
     code, path = _run_main(tmp_path)
@@ -744,3 +748,164 @@ def test_repeated_company_and_title_is_listed_once_and_costs_no_company_quota(of
     _site(monkeypatch, _good_ads(3), other=other)
     slugs = [job["slug"] for job in refresh_snapshot.build_snapshot(NOW)["jobs"] if job["sector"] != "it"]
     assert slugs == ["ostujuht-raplamaal-1001300", "metsameister-1001302", "autojuht-1001303", "ostujuht-teine-firma-1001305"]
+
+
+# --- Gemini model fallback, rate limits and batched translation -----------------------------------------------------
+
+
+class _GeminiApi:
+    """Queue HTTP errors per model in `errors`; every other call succeeds."""
+
+    def __init__(self):
+        self.errors: dict[str, list[tuple[int, dict]]] = {}
+        self.models: list[str] = []
+        self.sleeps: list[float] = []
+
+    def open(self, req, timeout):
+        model = req.full_url.rsplit("/", 1)[1].removesuffix(":generateContent")
+        self.models.append(model)
+        if self.errors.get(model):
+            code, headers = self.errors[model].pop(0)
+            raise urllib.error.HTTPError(req.full_url, code, "error", headers, None)
+        body = {"candidates": [{"content": {"parts": [{"text": json.dumps(["Tere"])}]}}]}
+        return io.BytesIO(json.dumps(body).encode())
+
+
+@pytest.fixture
+def gemini(monkeypatch):
+    api = _GeminiApi()
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.setattr(refresh_snapshot._TRANSLATION_OPENER, "open", api.open)
+    monkeypatch.setattr(refresh_snapshot, "_SLEEP", api.sleeps.append)
+    monkeypatch.setattr(refresh_snapshot, "_gemini_working_model", None)
+    monkeypatch.setattr(refresh_snapshot, "_gemini_rate_limited", False)
+    return api
+
+
+def _gemini_call():
+    return refresh_snapshot._translate_gemini(["Hello"], "k", "EN", "ET")
+
+
+def test_gemini_404_falls_back_to_the_next_model_and_remembers_it(gemini):
+    first, second = refresh_snapshot.GEMINI_MODELS[:2]
+    gemini.errors[first] = [(404, {})]
+    assert _gemini_call() == ["Tere"]
+    assert _gemini_call() == ["Tere"]
+    assert gemini.models == [first, second, second]
+
+
+def test_gemini_model_variable_is_tried_first(gemini, monkeypatch):
+    monkeypatch.setenv("GEMINI_MODEL", "my-model")
+    gemini.errors["my-model"] = [(404, {})]
+    assert _gemini_call() == ["Tere"]
+    assert gemini.models == ["my-model", refresh_snapshot.GEMINI_MODELS[0]]
+
+
+def test_gemini_raises_when_no_model_exists_and_does_not_hide_other_errors(gemini):
+    gemini.errors = {model: [(404, {})] for model in refresh_snapshot.GEMINI_MODELS}
+    with pytest.raises(urllib.error.HTTPError):
+        _gemini_call()
+    assert gemini.models == list(refresh_snapshot.GEMINI_MODELS)
+    gemini.models.clear()
+    gemini.errors = {refresh_snapshot.GEMINI_MODELS[0]: [(403, {})]}
+    with pytest.raises(urllib.error.HTTPError):
+        _gemini_call()
+    assert len(gemini.models) == 1 and gemini.sleeps == []
+
+
+@pytest.mark.parametrize(
+    ("headers", "expected"),
+    [
+        ([{}, {}], [2.0, 5.0]),
+        ([{"Retry-After": "7"}, {"Retry-After": "900"}], [7.0, 15.0]),
+        ([{"Retry-After": "Wed, 09 Dec 2026 07:00:00 GMT"}, {"Retry-After": "nan"}], [2.0, 5.0]),
+    ],
+)
+def test_gemini_429_is_retried_after_a_pause(gemini, headers, expected):
+    gemini.errors[refresh_snapshot.GEMINI_MODELS[0]] = [(429, h) for h in headers]
+    assert _gemini_call() == ["Tere"]
+    assert gemini.sleeps == expected
+    assert gemini.models == [refresh_snapshot.GEMINI_MODELS[0]] * 3
+
+
+def test_gemini_stops_waiting_once_the_rate_limit_persists(gemini):
+    model = refresh_snapshot.GEMINI_MODELS[0]
+    gemini.errors[model] = [(429, {})] * 4
+    for _ in range(2):
+        with pytest.raises(urllib.error.HTTPError):
+            _gemini_call()
+    assert len(gemini.models) == 4 and gemini.sleeps == [2.0, 5.0]  # the second call made one attempt
+    assert _gemini_call() == ["Tere"]
+    gemini.errors[model] = [(429, {})]
+    assert _gemini_call() == ["Tere"]
+    assert gemini.sleeps == [2.0, 5.0, 2.0]  # a success restores the retries
+
+
+def _estonian_jobs(count):
+    return [
+        {"url": f"{job_radar.BASE}/arendaja-{1002000 + i}", "title": f"Arendaja {i}", "bullet_points": BULLETS[: 1 + i % 3]}
+        for i in range(count)
+    ]
+
+
+def _tagging_translator(lines):
+    return [f"EN {line}" for line in lines]
+
+
+def test_new_ads_are_translated_in_batches_and_sliced_back_to_their_ads():
+    calls = []
+
+    def translator(lines):
+        calls.append(lines)
+        return _tagging_translator(lines)
+
+    jobs = _estonian_jobs(12)
+    out = refresh_snapshot.attach_english_translations(jobs, translator=translator)
+    assert [sum(line.startswith("Arendaja ") for line in call) for call in calls] == [10, 2]
+    for job, translated in zip(jobs, out, strict=True):
+        assert translated["title_en"] == f"EN {job['title']}"
+        assert translated["bullet_points_en"] == _tagging_translator(job["bullet_points"])
+
+
+@pytest.mark.parametrize("failure", ["raises", "wrong_length", "not_a_list"])
+def test_a_failed_batch_is_translated_one_ad_at_a_time(failure):
+    calls = []
+
+    def translator(lines):
+        titles = [line for line in lines if line.startswith("Arendaja ")]
+        calls.append(len(titles))
+        if len(titles) > 1:
+            if failure == "raises":
+                raise RuntimeError("api down")
+            return _tagging_translator(lines[:-1]) if failure == "wrong_length" else None
+        if titles == ["Arendaja 3"]:
+            raise RuntimeError("this ad always fails")
+        if titles == ["Arendaja 4"]:
+            return ["EN https://evil.example.com", *_tagging_translator(lines[1:])]
+        return _tagging_translator(lines)
+
+    out = refresh_snapshot.attach_english_translations(_estonian_jobs(12), translator=translator)
+    assert calls == [10, *[1] * 10, 2, 1, 1]
+    assert [job["title"] for job in out if "title_en" not in job] == ["Arendaja 3", "Arendaja 4"]
+
+
+def test_one_invalid_ad_does_not_spoil_its_batch():
+    def translator(lines):
+        return ["EN https://evil.example.com" if line == "Arendaja 1" else f"EN {line}" for line in lines]
+
+    out = refresh_snapshot.attach_english_translations(_estonian_jobs(3), translator=translator)
+    assert ["title_en" in job for job in out] == [True, False, True]
+
+
+def test_deepl_requests_are_split_at_its_text_limit(monkeypatch):
+    sizes = []
+
+    def fake_open(req, timeout):
+        texts = json.loads(req.data)["text"]
+        sizes.append(len(texts))
+        return io.BytesIO(json.dumps({"translations": [{"text": f"EN {t}"} for t in texts]}).encode())
+
+    monkeypatch.setattr(refresh_snapshot._TRANSLATION_OPENER, "open", fake_open)
+    lines = [f"rida {i}" for i in range(120)]
+    assert refresh_snapshot._translate_deepl(lines, "k:fx") == [f"EN {line}" for line in lines]
+    assert sizes == [50, 50, 20]
