@@ -110,7 +110,7 @@ def test_expiry_uses_the_estonian_date(offline, monkeypatch):
 
 
 def test_ads_are_ranked_capped_and_limited_per_company(offline, monkeypatch):
-    ads = {f"arendaja-suur-{1000100 + i}": _page("Suur OÜ") for i in range(4)}
+    ads = {f"arendaja-suur-{1000100 + i}": _page("Suur OÜ", f"Arendaja {i}") for i in range(4)}
     ads |= {f"arendaja-muu{i}-{1000200 + i}": _page(f"Muu{i} OÜ") for i in range(refresh_snapshot.MAX_JOBS + 2)}
     ads["ai-arendaja-tipp-1000300"] = _page("Tipp OÜ")
     ads["klienditeenindaja-pood-1000400"] = _page("Pood OÜ")
@@ -399,7 +399,7 @@ def test_every_sector_is_collected_tagged_and_deduplicated_by_url(offline, monke
 
 
 def test_non_it_sectors_skip_the_it_relevance_filter_and_cap_ads_per_company(offline, monkeypatch):
-    other = {"toitlustus": {f"kelner-restoran-{1000600 + i}": _page("Sama OÜ", "Kelner", bullets=BAR_BULLETS) for i in range(5)}}
+    other = {"toitlustus": {f"kelner-restoran-{1000600 + i}": _page("Sama OÜ", f"Kelner {i}", bullets=BAR_BULLETS) for i in range(5)}}
     _site(monkeypatch, _good_ads(3), other=other)
     hospitality = [job for job in refresh_snapshot.build_snapshot(NOW)["jobs"] if job["sector"] == "hospitality"]
     assert len(hospitality) == refresh_snapshot.MAX_PER_COMPANY  # "kelner" has relevance 0 but is kept; 3 per company
@@ -698,3 +698,49 @@ def test_fully_translated_drops_russian_ads():
     russian = {"title": RU_TITLE, "bullet_points": RU_BULLETS}
     english = {**EN_ENTRY, "title_et": "Vanem ML-insener"}
     assert refresh_snapshot.fully_translated([russian, english]) == [english]
+
+
+# --- detail-request budget and repeated ads ------------------------------------------------------------------------
+
+
+def test_dropped_russian_ads_leave_enough_budget_to_fill_a_sector(offline, monkeypatch):
+    limit = 10
+    monkeypatch.setitem(refresh_snapshot.SECTORS, "hospitality", (("toitlustus",), limit))
+    budget = limit * refresh_snapshot.SECTOR_DETAIL_FACTOR + refresh_snapshot.SECTOR_DETAIL_SLACK
+    russian = {f"povar-{1001000 + i}": _page(f"Ru{i} OÜ", RU_TITLE, bullets=RU_BULLETS) for i in range(18)}
+    estonian = {f"kokk-{1001100 + i}": _page(f"Et{i} OÜ", "Kokk", bullets=BAR_BULLETS) for i in range(limit + 5)}
+
+    def run(ads):
+        job_radar._cache.clear()  # otherwise the second run reads the first run's listing page
+        requested = _site(monkeypatch, _good_ads(3), other={"toitlustus": ads})
+        jobs = refresh_snapshot.build_snapshot(NOW)["jobs"]
+        fetched = [url for url in requested if url.removeprefix(f"{job_radar.BASE}/") in ads]
+        return [job for job in jobs if job["sector"] == "hospitality"], len(fetched)
+
+    jobs, fetched = run(russian | estonian)
+    assert len(jobs) == limit and fetched == len(russian) + limit
+
+    too_many = {f"povar-{1001200 + i}": _page(f"Ru{i} OÜ", RU_TITLE, bullets=RU_BULLETS) for i in range(budget)}
+    jobs, fetched = run(too_many | estonian)
+    assert jobs == [] and fetched == budget  # the budget is still a hard upper bound
+
+
+def test_repeated_company_and_title_is_listed_once_and_costs_no_company_quota(offline, monkeypatch):
+    def ad(title, company="Laania Estonia OÜ"):
+        return _page(company, title, bullets=BAR_BULLETS)
+
+    other = {
+        "klienditeenindus": {
+            "ostujuht-raplamaal-1001300": ad("OSTUJUHT (PÕHJA- EESTI)"),
+            "ostujuht-harjumaal-1001301": ad("  Ostujuht   (põhja- eesti) ", "LAANIA  Estonia OÜ"),
+            "metsameister-1001302": ad("Metsameister"),
+            "autojuht-1001303": ad("Autojuht"),
+        },
+        "logistika": {
+            "ostujuht-parnumaal-1001304": ad("Ostujuht (Põhja- Eesti)"),
+            "ostujuht-teine-firma-1001305": ad("Ostujuht (Põhja- Eesti)", "Teine OÜ"),
+        },
+    }
+    _site(monkeypatch, _good_ads(3), other=other)
+    slugs = [job["slug"] for job in refresh_snapshot.build_snapshot(NOW)["jobs"] if job["sector"] != "it"]
+    assert slugs == ["ostujuht-raplamaal-1001300", "metsameister-1001302", "autojuht-1001303", "ostujuht-teine-firma-1001305"]

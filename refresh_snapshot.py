@@ -33,7 +33,12 @@ SOURCE = "cvkeskus.ee"
 MIN_JOBS = 3
 MAX_JOBS = 30  # the IT sector limit
 MAX_PER_COMPANY = 3
-MAX_DETAIL_REQUESTS = 60  # the IT sector budget; other sectors get SECTOR_DETAIL_SLACK extra requests over their limit
+# Detail-request budgets. Russian, low-text and repeated ads are fetched and then dropped, so a non-IT sector may
+# request SECTOR_DETAIL_FACTOR * limit + SECTOR_DETAIL_SLACK ads. With the limits below that is 200 requests, 260
+# including IT. job_radar waits a second between requests, and refresh-demo.yml stops the whole job after 10 minutes,
+# so raise these with care.
+MAX_DETAIL_REQUESTS = 60  # the IT sector budget
+SECTOR_DETAIL_FACTOR = 2
 SECTOR_DETAIL_SLACK = 10
 NON_IT_PAGES = 3  # listing pages (25 ads each) read per non-IT category
 # Web-demo sectors, in display order: key -> (job_radar.CATEGORIES keys, max ads). "it" is the only sector that
@@ -422,6 +427,11 @@ def snapshot_entry(slug: str, job: job_radar.Job) -> dict:
     }
 
 
+def _normalized(text: str) -> str:
+    """Case- and whitespace-insensitive form of a company name or ad title."""
+    return " ".join(text.split()).casefold()
+
+
 def _collect_sector(
     sector: str,
     candidates: list[dict],
@@ -429,6 +439,7 @@ def _collect_sector(
     budget: int,
     today: dt.date,
     seen_urls: set[str],
+    seen_ads: set[tuple[str, str]],
 ) -> list[dict]:
     jobs: list[dict] = []
     per_company: dict[str, int] = {}
@@ -453,27 +464,36 @@ def _collect_sector(
         entry = snapshot_entry(ad["slug"], job)
         if is_foreign_cyrillic(entry["title"], entry["bullet_points"]):
             continue
-        company = job["company"].casefold()
-        if len(entry["bullet_points"]) < MIN_BULLETS or per_company.get(company, 0) >= MAX_PER_COMPANY:
+        company, title = _normalized(job["company"]), _normalized(job["title"])
+        if (
+            len(entry["bullet_points"]) < MIN_BULLETS
+            or (company, title) in seen_ads  # the same ad posted again, e.g. once per region
+            or per_company.get(company, 0) >= MAX_PER_COMPANY
+        ):
             continue
         per_company[company] = per_company.get(company, 0) + 1
         seen_urls.add(ad["url"])
+        seen_ads.add((company, title))
         jobs.append({**entry, "sector": sector, "category": ad.get("category", "it")})
     return jobs
 
 
 def collect_jobs(today: dt.date) -> list[dict]:
-    """Ads of every web-demo sector, tagged with "sector" and "category" and deduplicated by URL across sectors."""
+    """Ads of every web-demo sector, tagged with "sector" and "category".
+
+    Deduplicated across sectors by URL and by normalized (company, title).
+    """
     jobs: list[dict] = []
     seen_urls: set[str] = set()
+    seen_ads: set[tuple[str, str]] = set()
     for sector, (categories, limit) in SECTORS.items():
         if sector == "it":
             candidates = [{**ad, "category": "it"} for ad in find_candidates()]
             budget = MAX_DETAIL_REQUESTS
         else:
             candidates = find_sector_candidates(categories)
-            budget = limit + SECTOR_DETAIL_SLACK
-        jobs.extend(_collect_sector(sector, candidates, limit, budget, today, seen_urls))
+            budget = limit * SECTOR_DETAIL_FACTOR + SECTOR_DETAIL_SLACK
+        jobs.extend(_collect_sector(sector, candidates, limit, budget, today, seen_urls, seen_ads))
     return jobs
 
 
