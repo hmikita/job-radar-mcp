@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-20T12:01:45Z",
+  "updated_at": "2026-12-21T14:59:21Z",
   "source": "cvkeskus.ee",
   "jobs": [
     {
@@ -293,57 +293,6 @@
         "Sünnipäev vaba",
         "Tõelised karjäärivõimalused ja professionaalne kasv",
         "Suurepärane meeskond üle maailma"
-      ]
-    },
-    {
-      "url": "https://www.cvkeskus.ee/full-stack-arendaja-tartus-veera-ou-1065869",
-      "title": "Full-stack arendaja",
-      "company": "VEERA OÜ",
-      "posted": "2026-11-23",
-      "valid_through": "2026-12-20",
-      "employment_type": "FULL_TIME",
-      "salary": null,
-      "remote_possible": true,
-      "bullet_points": [
-        "Vähemalt 3-aastast kogemust tarkvaraarendajana.",
-        "Praktilist kogemust TypeScripti, Reacti ja Node.js-iga.",
-        "Kogemust PostgreSQL-iga ja tootmises oleva rakenduse edasiarendamisega.",
-        "Oskust kirjutada selget, hooldatavat ja testitud koodi.",
-        "Oskust viia ülesanne lõpuni ning vastutada oma töö eest.",
-        "Valmidust teha koostööd ja arutada tehnilisi lahendusi.",
-        "Huvi AI vastu ja valmidust rakendada seda arendusprotsessi eri etappides.",
-        "Erialased arenguvõimalused",
-        "Iseseisvus oma töö korraldamisel",
-        "Kaasaegne töökeskkond",
-        "Kaasav töökultuur (töötajate arvamusega arvestamine)",
-        "Kaugtöö võimalus",
-        "Paindlik tööaeg",
-        "Peresõbralik tööandja",
-        "Spordiga tegelemise toetus",
-        "Full-stack arendaja (React / Node.js)"
-      ],
-      "low_text": false,
-      "slug": "full-stack-arendaja-tartus-veera-ou-1065869",
-      "sector": "it",
-      "category": "it",
-      "title_en": "Full-Stack Developer",
-      "bullet_points_en": [
-        "At least 3 years of software development experience.",
-        "Hands-on experience with TypeScript, React, and Node.js.",
-        "Experience with PostgreSQL and evolving a production web application.",
-        "Ability to write clean, maintainable, and well-tested code.",
-        "Strong ownership and ability to see tasks through to completion.",
-        "Willingness to collaborate and discuss technical solutions openly.",
-        "Interest in AI and readiness to apply it across different stages of development.",
-        "Professional growth and learning opportunities.",
-        "Autonomy in organizing your own work.",
-        "Modern working environment.",
-        "Inclusive team culture where engineers' input truly counts.",
-        "Remote work possible.",
-        "Flexible working hours.",
-        "Family-friendly employer.",
-        "Sports and wellness allowance.",
-        "Full-stack developer (React / Node.js)."
       ]
     },
     {
@@ -835,31 +784,6 @@
         "Flexible working hours",
         "Flexible opportunities to balance work and personal life",
         "Employee opinions are considered regarding working hours"
-      ]
-    },
-    {
-      "url": "https://www.cvkeskus.ee/paigaldaja-tartus-lavel-1068276",
-      "title": "PAIGALDAJA",
-      "company": "Lävel",
-      "posted": "2026-12-07",
-      "valid_through": "2026-12-20",
-      "employment_type": "FULL_TIME",
-      "salary": "1800 €",
-      "remote_possible": false,
-      "bullet_points": [
-        "eelnevalt kogemust ehitusvaldkonnas, eriti hea kui oled varasemalt paigaldajana töötanud",
-        "b-kategooria juhilubade olemasolu",
-        "eesti keele valdamist (kasuks tuleb vene keele oskus)"
-      ],
-      "low_text": false,
-      "slug": "paigaldaja-tartus-lavel-1068276",
-      "sector": "logistics_industry",
-      "category": "ehitus",
-      "title_en": "INSTALLER",
-      "bullet_points_en": [
-        "previous experience in the construction field, especially good if you have previously worked as an installer",
-        "possession of category B driving licenses",
-        "command of Estonian (knowledge of Russian is a plus)"
       ]
     },
     {
